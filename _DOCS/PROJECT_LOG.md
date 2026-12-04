@@ -212,6 +212,14 @@
   - `biopipe/data/` and `biopipe/models/` removed from `biopipe/.gitignore` at the user's request; the 14 recordings (13 ErrP, 1 MI; ~60 MB) and 3 models committed and pushed to the public GitHub repo
   - The PhysioNet EDFs (`_DOCS/mi_validation_physionet/data/`) are still ignored: a public dataset that can be downloaded again
 
+- **2026-12-04 — Sequential MI recording**
+  - Pulled `main`: already up to date; a teammate's branch `stm32-mi-errp` (Nihar Joshi, 1 Dec: STM32F407 MI and ErrP firmware + Python test scripts, all under `BCI_STM32_FRESH/`) is on GitHub, not merged
+  - MI Record no longer randomises the cues: all trials of one cue run back to back (rest, then left, then right), at the user's request
+  - New **Pause s** (default 5) between trials of the same cue and **Break s** (default 20) between cues; each ends with the 2 s get-ready; the break screen shows the next cue, the short pause a fixation cross
+  - Pauses are now recorded too, labelled `none` (as in ErrP recordings): the signal is continuous for the causal filter and back-to-back trials of one cue stay separate trials; training ignores `none`
+  - Recording JSON `n_trials` now counts labelled trials only (not the `none` runs)
+  - Checked by replaying the real MI recording (6 reps: 18 trials, 6 per cue; 5.2 s gaps within a cue, 20.2 s between cues; saved, reloaded and trained)
+
 ## Current state
 
 - **EEG tab subtabs:** Config · Monitor · Record · Live · ErrP Live (arrow feedback or true/false facts test)

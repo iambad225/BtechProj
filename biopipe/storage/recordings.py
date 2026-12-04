@@ -54,7 +54,7 @@ def save_recording(cfg, signal: np.ndarray, sample_labels: List[str],
         n_samples=int(signal.shape[0]),
         duration_s=round(signal.shape[0] / max(1, cfg.sample_rate), 2),
         paradigm=getattr(cfg, "paradigm", ""),
-        n_trials=(trials[-1] + 1 if trials else 0),
+        n_trials=len({t for t, lab in zip(trials, sample_labels) if lab != "none"}),
         description=description,
     )
     base = meta.folder_name()

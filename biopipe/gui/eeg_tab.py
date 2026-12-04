@@ -46,23 +46,29 @@ REC_ERRP = {"ErrP (cursor task)": "cursor", "ErrP (arrow task)": "arrow"}
 OUTCOME_COLOUR = "#e8e8e8"      # one colour for right and wrong outcomes: only the direction differs
 
 
-def mi_cue_order(classes, reps, rng=random):
-    """Block-randomised MI cue order.
+MI_READY_S = 2.0       # 'get ready' cue before every MI trial
+MI_START_S = 5.0       # lead-in before the first trial
 
-    Each rep is a random permutation of ``rest`` + the MI classes, so every class occurs exactly
-    ``reps`` times and is spread evenly over the run (slow drift/fatigue can't line up with one
-    class). The same cue never appears twice in a row: the get-ready gap between blocks isn't
-    recorded, so two adjacent same-label blocks would be spliced into a single trial.
+
+def mi_schedule(classes, reps, secs, pause_s, break_s, ready_s=MI_READY_S):
+    """Sequential MI session: all ``reps`` trials of one cue, then all of the next.
+
+    Cues run rest, then the MI classes in config order. Trials of the same cue are ``pause_s``
+    apart (relax, then 'get ready'); between cues a ``break_s`` break ends with 'get ready' for
+    the next cue. Returns ``(phase, label, seconds)`` segments. Pauses are recorded too, labelled
+    'none' (see ``EEGEngine._do_record``), so the signal stays continuous and back-to-back trials
+    of one cue stay separate trials (a trial is a run of one label).
     """
-    items = ["rest"] + list(classes)
-    order, prev = [], None
-    for _ in range(reps):
-        block = rng.sample(items, k=len(items))
-        while block[0] == prev:
-            block = rng.sample(items, k=len(items))
-        order += block
-        prev = block[-1]
-    return order
+    sched = []
+    for b, label in enumerate(["rest"] + list(classes)):
+        for r in range(reps):
+            kind, pause = (("relax", pause_s) if r else ("break", break_s) if b
+                           else ("start", MI_START_S))
+            if pause > ready_s:
+                sched.append((kind, label, pause - ready_s))
+            sched.append(("ready", label, min(pause, ready_s)))
+            sched.append(("record", label, secs))
+    return sched
 
 
 class EEGEngine:
@@ -466,9 +472,10 @@ class EEGEngine:
             self._seg = self._schedule.pop(0)
             self._seg_end = now + self._seg[2]
             self.events.put(("cue", self._seg[0], self._seg[1], self._seg[2]))
-        if self._seg[0] == "record" and new.shape[0]:
-            self._rec_sig.append(new.copy())          # store raw; training re-filters
-            self._rec_lab += [self._seg[1]] * new.shape[0]
+        if new.shape[0]:
+            self._rec_sig.append(new.copy())          # store raw (pauses too); training re-filters
+            lab = self._seg[1] if self._seg[0] == "record" else "none"
+            self._rec_lab += [lab] * new.shape[0]
         if now >= self._seg_end:
             self._seg = None
 
@@ -774,9 +781,19 @@ class EEGTab(ttk.Frame):
         self.v_secs = ttk.Spinbox(self.mi_frame, from_=2, to=30, width=5); self.v_secs.set(4)
         self.v_secs.grid(row=0, column=1, sticky="w")
         ttk.Label(self.mi_frame, text="Reps").grid(row=1, column=0, sticky="e", padx=4)
-        # one rep = rest + left + right (~18 s); the PhysioNet check had ~22 trials per class
+        # trials per cue; the PhysioNet check had ~22 trials per class
         self.v_reps = ttk.Spinbox(self.mi_frame, from_=1, to=40, width=5); self.v_reps.set(10)
         self.v_reps.grid(row=1, column=1, sticky="w")
+        ttk.Label(self.mi_frame, text="Pause s").grid(row=2, column=0, sticky="e", padx=4)
+        self.v_pause_s = ttk.Spinbox(self.mi_frame, from_=MI_READY_S, to=20, increment=1, width=5)
+        self.v_pause_s.set(5); self.v_pause_s.grid(row=2, column=1, sticky="w")
+        ttk.Label(self.mi_frame, text="Break s").grid(row=3, column=0, sticky="e", padx=4)
+        self.v_break_s = ttk.Spinbox(self.mi_frame, from_=5, to=120, increment=5, width=5)
+        self.v_break_s.set(20); self.v_break_s.grid(row=3, column=1, sticky="w")
+        ttk.Label(self.mi_frame, text="One cue at a time. Pause = between trials of the same "
+                                      "cue, break = between cues; both end with a 2 s get-ready.",
+                  foreground="#555", wraplength=210).grid(row=4, column=0, columnspan=2,
+                                                          sticky="w", pady=(2, 0))
 
         self.errp_frame = ttk.Frame(left)
         self.errp_frame.grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
@@ -859,10 +876,17 @@ class EEGTab(ttk.Frame):
             cv.create_text(w / 2, h * 0.9, text=sub, fill="#888", font=("", max(10, int(h * 0.045))))
 
     def _show_cue(self, phase, label, duration):
-        """Drive the big cue from a record schedule segment ('ready'/'record')."""
+        """Drive the big cue from a record schedule segment (see ``mi_schedule``)."""
         self._cue_deadline = time.perf_counter() + float(duration)
         ready = (phase == "ready")
         low = label.lower()
+        if phase == "relax":                     # short pause between trials of the same cue
+            self._cue_fixation(); return
+        if phase in ("start", "break"):          # lead-in, or the long break between cues
+            name = ("REST" if low == "rest" else "LEFT hand" if "left" in low
+                    else "RIGHT hand" if "right" in low else label.upper())
+            self._cue_text("BREAK" if phase == "break" else "STARTING", color="#888",
+                           sub=f"next: {name}"); return
         go, prep = "#f1c40f", "get ready"
         if low == "rest":
             self._cue_text("REST", color="#4a90d9", sub=prep if ready else "")
@@ -912,13 +936,14 @@ class EEGTab(ttk.Frame):
         secs = float(self.v_secs.get()); reps = int(self.v_reps.get())
         classes = [l for l in self.cfg.labels if l.lower() != "rest"] or ["mi_left", "mi_right"]
         self.cfg.paradigm = "mi"; self.cfg.labels = classes
-        schedule = []
-        for label in mi_cue_order(classes, reps):
-            schedule.append(("ready", label, 2.0))
-            schedule.append(("record", label, secs))
+        schedule = mi_schedule(classes, reps, secs, float(self.v_pause_s.get()),
+                               float(self.v_break_s.get()))
+        total = sum(seg[2] for seg in schedule)
         self.engine.start_record(schedule)
-        self.rec_status.config(text=f"Recording MI — {reps} each of rest, {', '.join(classes)} "
-                                    "in random order. Follow the cue.")
+        self.rec_status.config(text=f"Recording MI — {reps} trials each of rest, "
+                                    f"{', '.join(classes)}, one cue at a time "
+                                    f"(~{int(total // 60)}:{int(total % 60):02d} min). "
+                                    "Follow the cue.")
 
     # ----- ErrP tasks (shared by Record and the ErrP Live test) -----
     def _record_errp(self, task):

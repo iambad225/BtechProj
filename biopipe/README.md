@@ -81,9 +81,11 @@ Each Config tab has a **Profile** bar (save/load named configurations under
   with common-average reference on, a dead channel still draws a convincing trace. Recording
   warns if a run captured dead channels, and training refuses them with a clear message.
 - **Record** — **subject** + a large subject-facing **cue** display with a corner countdown.
-  Two paradigms: **MI** (rest / left / right cues, block-randomised: each class once per rep,
-  equal counts, never the same cue twice in a row; cue length = **Seconds/class**, **Reps**
-  default 10 ≈ 3 min, up to 40) and two **ErrP**
+  Two paradigms: **MI** (rest / left / right cues, **one cue at a time**: all **Reps** trials of
+  rest, then all of left, then all of right; trial length = **Seconds/class**, **Reps** default 10,
+  up to 40; **Pause s** (default 5) between trials of the same cue, **Break s** (default 20)
+  between cues, both ending in a 2 s get-ready; the pauses are recorded as `none` so the signal is
+  continuous and each trial stays its own trial; 10 reps ≈ 5 min) and two **ErrP**
   tasks that mark each outcome as error or correct:
   - **ErrP (cursor task)** — recommended. A target box lights up left or right; the subject
     presses **←/→** toward it and the cursor moves — the opposite way at **Error rate**. Their own
