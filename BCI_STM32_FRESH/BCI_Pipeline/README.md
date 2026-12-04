@@ -23,7 +23,7 @@ The GUI side is biopipe: **Live → "MI + ErrP on the STM32"**. Its code is in
 | Filtering | – | 4th-order Butterworth SOS, biopipe's own coefficients (`bci_filters.h`), double precision |
 | MI | – | 2 s window → 8×8 Ledoit-Wolf covariance → tangent space (36) → logistic regression / LDA |
 | ErrP | – | −0.2…+0.8 s epoch, baseline → xDAWN (4) + prototypes (8) → 12×12 covariance → tangent (78) → LR |
-| Loop | – | SETTLE → MI → move → wait for onset → ErrP → keep / step back → HOLD → … |
+| Loop | – | SETTLE → MI → move → wait for onset → ErrP → keep / step back → HOLD → … By default the only wrong moves are the MI decoder's own, and the veto corrects those. The GUI toggle *add deliberate wrong moves* turns a set share (30 %) of decisions the wrong way, in MI or key mode |
 | Start / stop | SPACE (fallback) | EMG clench detector: single = start, double = stop |
 | Motor | dial on screen | 28BYJ-48 half-steps, ramp, coils off when idle |
 | Feedback onset | the moment it draws the move, as a stream index (`EVNT`) | epoch locked to that index |
@@ -44,7 +44,7 @@ The filters stay in double on every build. In float, the 1–10 Hz filter's pole
 
 `Tests/test_loop_real.py` replays `amogh-mi-1` through the whole loop: 36 cycles, each MI and ErrP probability equal to biopipe's on the same samples, and the motor position equal to the moves kept. It also covers:
 - a missing or wrong onset, SPACE stop, lost EEG;
-- key mode with 30 % flips;
+- deliberate wrong moves off (every move follows MI) and on (30 %, in MI and key mode);
 - EMG start/stop over USB, UART and UDP;
 - the stepper sequence and ramp.
 
@@ -128,7 +128,7 @@ Per Nihar's note: never connect electrodes on a person to anything USB- or mains
 |---|---|---|
 | `EEG0` | 36 | u32 sample index (from 0 after `RST0`), 8 × f32 raw µV in the models' electrode order |
 | `STAT` `RST0` `VER0` `MID0` | 0 | status, reset stream, version, model IDs |
-| `CFG0` | 44 | `<BBBBHHHHHHHBBffffHHHH`: version 1, manual, invert, flip %, settle/MI/hold/event-timeout ms, step 0.1°, steps/s, steps/rev, emg enable, emg stream, veto, MI min P, EMG on/off, min-on ms, double ms, EMG Hz, EMG stale ms |
+| `CFG0` | 44 | `<BBBBHHHHHHHBBffffHHHH`: version 1, manual, invert, deliberate-error % (0 = none, the default), settle/MI/hold/event-timeout ms, step 0.1°, steps/s, steps/rev, emg enable, emg stream, veto, MI min P, EMG on/off, min-on ms, double ms, EMG Hz, EMG stale ms |
 | `RUN0` | 1 | 1 start (refused in EMG mode), 0 stop (always) |
 | `EVNT` | 8 | u32 move seq, u32 feedback-onset sample index |
 | `MANU` | 1 | key mode: 1 left, 2 right |

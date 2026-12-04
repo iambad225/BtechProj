@@ -36,7 +36,7 @@ static unsigned ppm(float p) { return (unsigned)(fminf(fmaxf(p, 0.0f), 1.0f) * 1
 
 static void apply_defaults(void)
 {
-    loop_cfg c = {0, 30, 2000, 3000, 1500, 1500, 300, 4096, 0.5f, 0.0f};
+    loop_cfg c = {0, 0, 2000, 3000, 1500, 1500, 300, 4096, 0.5f, 0.0f};
     loop_set(&c);
     stepper_config(700, 0, 100);
     emg_params e = {500.0f, 50.0f, 25.0f, 80, 600};

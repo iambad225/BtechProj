@@ -7,7 +7,7 @@
 #include "board.h"
 
 static const char *const names[S_COUNT] = {"LOCKED", "SETTLE", "MI", "MANUAL", "EVENT", "ERRP", "HOLD"};
-static loop_cfg cfg = {0, 30, 2000, 3000, 1500, 1500, 300, 4096, 0.5f, 0.0f};
+static loop_cfg cfg = {0, 0, 2000, 3000, 1500, 1500, 300, 4096, 0.5f, 0.0f};
 static int state = S_LOCKED;
 static uint32_t t0_count, t0_ms, seq, move_idx, ev_idx;
 static int32_t move_delta;
@@ -104,10 +104,16 @@ int loop_event(uint32_t s, uint32_t index)
     return 0;
 }
 
+/* deliberate wrong move: only when the GUI asks for it (flip_pct > 0) */
+static int flip(void)
+{
+    return cfg.flip_pct && (int)(board_random() % 100U) < cfg.flip_pct;
+}
+
 int loop_manual(int dir)
 {
     if (state != S_MANUAL || (dir != 1 && dir != 2)) return -1;
-    int flipped = (int)(board_random() % 100U) < cfg.flip_pct;
+    int flipped = flip();
     do_move(flipped ? 3 - dir : dir, dir, flipped);
     return 0;
 }
@@ -140,7 +146,10 @@ void loop_poll(uint32_t now)
             int go = p >= cfg.mi_min_p;
             link_line("MI:seq=%lu,side=%c,pl=%u,pr=%u,end=%lu,us=%lu,move=%d", (unsigned long)(seq + 1),
                       dir == 1 ? 'L' : 'R', ppm(pl), ppm(pr), (unsigned long)n, (unsigned long)us, go);
-            if (go) do_move(dir, 0, 0);
+            if (go) {
+                int flipped = flip();
+                do_move(flipped ? 3 - dir : dir, dir, flipped);
+            }
             else enter(S_HOLD, now, cfg.hold_ms);
         }
         break;

@@ -113,12 +113,17 @@ class STM32View(ttk.Frame):
         mf.grid(row=r, column=0, columnspan=3, sticky="ew", pady=2)
         ttk.Radiobutton(mf, text="MI (imagined hand)", value="mi", variable=self.v_mode).grid(
             row=0, column=0, sticky="w")
-        ttk.Radiobutton(mf, text="← / → keys (fallback, some flipped)", value="manual",
-                        variable=self.v_mode).grid(row=0, column=1, sticky="w", padx=8)
-        self.flip = self._spinbox(mf, "flipped %", 1, 0, 0, 50, 5, 30, w=5)
+        ttk.Radiobutton(mf, text="← / → keys (fallback)", value="manual",
+                        variable=self.v_mode).grid(row=0, column=1, columnspan=3, sticky="w", padx=8)
+        # off: the only wrong moves are the MI decoder's own mistakes, which the veto corrects.
+        # on: the board also turns this share of decisions the wrong way on purpose (known errors)
+        self.v_flip = tk.BooleanVar(value=False)
+        ttk.Checkbutton(mf, text="add deliberate wrong moves", variable=self.v_flip,
+                        command=self._flip_changed).grid(row=1, column=0, sticky="w")
+        self.flip = self._spinbox(mf, "% of moves", 1, 1, 5, 50, 5, 30, w=5)
         self.v_rec = tk.BooleanVar(value=True)
         ttk.Checkbutton(mf, text="record (key mode: labelled ErrP data)", variable=self.v_rec).grid(
-            row=1, column=2, columnspan=2, sticky="w", padx=6)
+            row=2, column=0, columnspan=4, sticky="w")
         r += 1
         g = ttk.Frame(left); g.grid(row=r, column=0, columnspan=3, sticky="w", pady=2)
         self.mi_s = self._spinbox(g, "MI time (s)", 0, 0, 2.0, 10.0, 0.5, 3.0)
@@ -160,7 +165,7 @@ class STM32View(ttk.Frame):
         self.cv.bind("<Button-1>", lambda e: self.cv.focus_set())
         self.timer = tk.Label(self.cv, text="", fg="#666", bg="#111", font=("", 11), bd=0)
         self.timer.place(relx=0.985, rely=0.02, anchor="ne")
-        self._ports(); self.refresh(); self._src_changed()
+        self._ports(); self.refresh(); self._src_changed(); self._flip_changed()
 
     def _spinbox(self, parent, label, row, col, lo, hi, inc, default, w=6):
         ttk.Label(parent, text=label).grid(row=row, column=col, sticky="e", padx=(4, 2))
@@ -176,6 +181,12 @@ class STM32View(ttk.Frame):
             return min(hi, max(lo, float(sb.get())))
         except (ValueError, tk.TclError):
             return d
+
+    def _flip_changed(self):
+        self.flip.configure(state="normal" if self.v_flip.get() else "disabled")
+
+    def _flip_pct(self):
+        return int(self._val(self.flip)) if self.v_flip.get() else 0
 
     def _src_changed(self):
         for w in self.emg_box.winfo_children():
@@ -283,7 +294,7 @@ class STM32View(ttk.Frame):
             udp = self.emg_in.get() == EMG_INPUTS[0]       # Wi-Fi packets arrive in 50 ms bursts
             self.link.configure(dict(
                 manual=1 if manual else 0, invert=1 if self.v_inv.get() else 0,
-                flip_pct=int(self._val(self.flip)), settle_ms=2000,
+                flip_pct=self._flip_pct(), settle_ms=2000,
                 mi_ms=int(max(2.0, self._val(self.mi_s)) * 1000), hold_ms=int(self._val(self.hold_s) * 1000),
                 event_timeout_ms=1500, step_deg_x10=int(round(self._val(self.step) * 10)),
                 stepper_sps=int(self._val(self.sps)), steps_per_rev=4096,
@@ -462,8 +473,10 @@ class STM32View(ttk.Frame):
               "verdict": None, "errp_us": None, "pos": int(d.get("to", 0))}
         self._trials.append(tr); self._by_seq[seq] = tr; self._last_mi = None
         self._angle = tr["pos"] / self._steps_rev * 360.0
-        what = (f"key {tr['intended']}{' (flipped)' if tr['flip'] else ''}" if self._manual
-                else f"MI {side} {max(tr['p_left'], tr['p_right']) * 100:.0f}%")
+        what = (f"key {tr['intended']}" if self._manual
+                else f"MI {tr['intended']} {max(tr['p_left'], tr['p_right']) * 100:.0f}%")
+        if tr["flip"]:
+            what += f" → moved {side} (deliberate error)"
         self.status.config(text=f"#{seq}: {what} — ErrP scoring…", foreground="#0a0")
 
     def _on_verdict(self, d):
@@ -477,8 +490,9 @@ class STM32View(ttk.Frame):
         text = {"keep": ("CORRECT", "#2ecc40"), "veto": ("VETO", "#e74c3c"), "none": ("no verdict", "#888")}[v]
         self._draw(tr["side"] if v == "keep" else "center", executed=(v == "keep"), verdict=text)
         p = "  -  " if tr["p_err"] is None else f"{tr['p_err']:.2f}"
-        head = (f"key {tr['intended'][:1].upper()}{'*' if tr['flip'] else ' '}→{tr['side'][:1].upper()}"
-                if self._manual else f"MI→{tr['side']:<5s} {max(tr['p_left'], tr['p_right']) * 100:3.0f}%")
+        head = (f"key {tr['intended']:<5s}" if self._manual
+                else f"MI {tr['intended']:<5s} {max(tr['p_left'], tr['p_right']) * 100:3.0f}%")
+        head += f" →{tr['side'][:1].upper()}{'*' if tr['flip'] else ' '}"     # * = deliberate error
         self._say(f"#{tr['seq']:<3d} {head}  P(err) {p}  {dict(keep='kept', veto='VETO', none='no verdict')[v]}")
         self._write_csv(tr)
         self._stats()
@@ -491,12 +505,12 @@ class STM32View(ttk.Frame):
         veto = sum(t["verdict"] == "veto" for t in done)
         none = len(done) - kept - veto
         lines = [f"decisions {len(done)}   kept {kept}   vetoed {veto} ({veto / len(done):.0%})   none {none}"]
-        if self._manual:
+        if any(t["flip"] for t in done):
             fl = [t for t in done if t["verdict"] != "none" and t["flip"]]
             ok = [t for t in done if t["verdict"] != "none" and not t["flip"]]
             if fl and ok:
-                lines.append(f"vetoed: flipped {sum(t['verdict'] == 'veto' for t in fl)}/{len(fl)}   "
-                             f"correct {sum(t['verdict'] == 'veto' for t in ok)}/{len(ok)}")
+                lines.append(f"vetoed: deliberate errors {sum(t['verdict'] == 'veto' for t in fl)}/{len(fl)}"
+                             f"   others {sum(t['verdict'] == 'veto' for t in ok)}/{len(ok)}")
         mus = [t["mi_us"] for t in done if t["mi_us"]]
         eus = [t["errp_us"] for t in done if t["errp_us"]]
         virt = self.port.get() in VIRTUAL
@@ -517,7 +531,8 @@ class STM32View(ttk.Frame):
                           "move_idx", "ev_idx", "onset", "delay_s", "p_err", "verdict", "errp_us", "pos"]
         w.writerow(["# board=" + self.ver.cget("text"),
                     "mi=" + (self._pair.get("mi", {}).get("id", "none")),
-                    "errp=" + self._pair["errp"]["id"], "veto=" + str(self._val(self.veto))])
+                    "errp=" + self._pair["errp"]["id"], "veto=" + str(self._val(self.veto)),
+                    "deliberate_errors_pct=" + str(self._flip_pct())])
         w.writerow(self._csv_cols)
         self._csv = (f, w)
 
@@ -527,8 +542,9 @@ class STM32View(ttk.Frame):
             self._csv[0].flush()
 
     def _save_recording(self, rec):
-        """Key mode: the raw session with each move labelled at its feedback onset - flipped =
-        'error', as intended = 'correct' (the ErrP recording format; trains a same-day ErrP model)."""
+        """Key mode: the raw session with each move labelled at its feedback onset - a deliberate
+        wrong move = 'error', as pressed = 'correct' (the ErrP recording format; trains a same-day
+        ErrP model, which needs "add deliberate wrong moves" on to contain any errors)."""
         labels = ["none"] * rec.shape[0]
         n = 0
         for t in self._trials:
@@ -539,7 +555,7 @@ class STM32View(ttk.Frame):
         cfg = copy.copy(self.tab.cfg)
         cfg.paradigm, cfg.labels = "errp", ["correct", "error"]
         folder = recordings.save_recording(cfg, rec, labels, description=(
-            f"STM32 key mode, {self._val(self.flip):.0f}% flipped, onset={self.v_onset.get()}"), training=True)
+            f"STM32 key mode, {self._flip_pct()}% deliberate errors, onset={self.v_onset.get()}"), training=True)
         self._say(f"saved {folder.name} ({n} labelled moves)")
 
     # ---------------- drawing ----------------

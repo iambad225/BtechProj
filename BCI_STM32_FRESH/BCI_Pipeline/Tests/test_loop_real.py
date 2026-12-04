@@ -4,10 +4,12 @@ own C code, f32 build as on the board), with this script standing in for the GUI
 A. MI loop: START -> MI on the newest 2 s -> MOVE -> EVNT (feedback onset) -> ErrP -> keep / veto
    -> HOLD -> ...; each MI and ErrP probability is checked against biopipe on the same samples,
    each verdict against the veto threshold, and the stepper's final position against the moves kept.
+   By default every move follows the MI decision (no deliberate errors); A2 turns on 30 %
+   deliberate wrong moves.
 B. No EVNT from the PC -> verdict "none" and the move is undone.
 C. EVNT far from the move -> rejected, move undone.
 D. SPACE stop (RUN0 0) mid-cycle; E. EEG stops arriving -> eeg_stale stop.
-F. Arrow-key fallback: MANU moves with ~30% deliberate flips.
+F. Arrow-key fallback: MANU moves, with 30 % deliberate wrong moves turned on.
 G. EMG start / stop: single clench -> START, double -> STOP, EMG link lost -> STOP; SPACE start is
    refused in EMG mode, SPACE stop is not. The bursts are real muscle bursts from the EEG
    recordings spliced into real rest EEG: the repo has no wrist-EMG recording yet, and the jaw
@@ -131,6 +133,9 @@ def scenario_mi_loop(sig, em, mm, pair):
     check(dmi < 2e-3, f"MI P(right) vs biopipe on the same window: max |d| = {dmi:.2e}")
     check(derr < 2e-3, f"ErrP P(error) vs biopipe on the same epoch: max |d| = {derr:.2e}")
     check(all((v == "veto") == (p >= 0.5) for _, _, p, v, _ in errp), "every verdict = (P(error) >= veto)")
+    sides = {i + 1: s for i, (_, _, s) in enumerate(mi)}
+    check(all(d["flip"] == "0" and d["dir"] == d["intended"] == sides[q] for q, d in moves.items()),
+          "no deliberate errors by default: every move goes where MI decided")
     steps = round(300 * 4096 / 3600)
     expect = 0
     for seq, ev, p, v, pos in errp:
@@ -149,6 +154,25 @@ def scenario_mi_loop(sig, em, mm, pair):
     print(f"        vetoes {vet}/{len(errp)}; sides L/R = {sum(s == 'L' for *_, s in mi)}/"
           f"{sum(s == 'R' for *_, s in mi)}")
     return b
+
+
+def scenario_mi_flips(sig, pair):
+    print("A2. MI loop with 'add deliberate wrong moves' on (30 %)")
+    b = Bench(sig, pair, dict(settle_ms=2000, mi_ms=3000, hold_ms=1500, flip_pct=30))
+    b.step(50); b.link.run(True)
+    mi, moves = [], []
+    while b.n < sig.shape[0] - 300:
+        for tag, d in b.step():
+            if tag == "MI":
+                mi.append(d["side"])
+            elif tag == "MOVE":
+                moves.append(d)
+                b.link.event(int(d["seq"]), int(d["idx"]) + 8)
+    fl = [d for d in moves if d["flip"] == "1"]
+    check(all(d["intended"] == mi[i] for i, d in enumerate(moves)), "MOVE carries the MI decision as 'intended'")
+    check(all((d["dir"] != d["intended"]) == (d["flip"] == "1") for d in moves),
+          "a deliberate error moves against the MI decision, every other move with it")
+    check(4 <= len(fl) <= 20, f"{len(fl)}/{len(moves)} deliberate errors (expected about {0.3 * len(moves):.0f})")
 
 
 def scenario_faults(sig, pair):
@@ -188,7 +212,7 @@ def scenario_faults(sig, pair):
 
 
 def scenario_manual(sig, pair):
-    print("F. arrow-key fallback, 30% flips")
+    print("F. arrow-key fallback, 30 % deliberate wrong moves")
     cfg = dict(manual=1, flip_pct=30, settle_ms=400, hold_ms=300)
     b = Bench(sig, pair, cfg)
     b.step(600); b.link.run(True)
@@ -335,6 +359,7 @@ def main():
     names = [c.electrode for c in load_session(DATA / "eeg_amogh-mi-1_20261204_110827")[3].channels]
     sig = sig[:, [names.index(e) for e in pair["electrodes"]]]
     scenario_mi_loop(sig, em, mm, pair)
+    scenario_mi_flips(sig, pair)
     scenario_faults(sig, pair)
     scenario_manual(sig, pair)
     scenario_emg(sig, pair)

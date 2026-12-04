@@ -41,7 +41,7 @@ CFG_FIELDS = ("version", "manual", "invert", "flip_pct", "settle_ms", "mi_ms", "
               "event_timeout_ms", "step_deg_x10", "stepper_sps", "steps_per_rev", "emg_enable",
               "emg_stream", "veto", "mi_min_p", "emg_on", "emg_off", "emg_min_on_ms",
               "emg_double_ms", "emg_fs", "emg_stale_ms")
-DEFAULT_CFG = dict(version=CFG_VERSION, manual=0, invert=0, flip_pct=30, settle_ms=2000,
+DEFAULT_CFG = dict(version=CFG_VERSION, manual=0, invert=0, flip_pct=0, settle_ms=2000,
                    mi_ms=3000, hold_ms=1500, event_timeout_ms=1500, step_deg_x10=300,
                    stepper_sps=700, steps_per_rev=4096, emg_enable=0, emg_stream=0, veto=0.5,
                    mi_min_p=0.0, emg_on=50.0, emg_off=25.0, emg_min_on_ms=80, emg_double_ms=600,

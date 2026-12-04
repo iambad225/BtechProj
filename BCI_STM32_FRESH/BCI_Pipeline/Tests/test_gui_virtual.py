@@ -119,13 +119,15 @@ def main():
             ep = epoch_signal(f, 250, [t["ev_idx"]], ERRP_TMIN, ERRP_TMAX, baseline=(ERRP_TMIN, 0.0))[0]
             dps.append(abs(t["p_err"] - float(em.proba_error([ep])[0])))
     check(dps and max(dps) < 2e-3, f"board P(error) = biopipe on the same epoch (max |d| {max(dps):.1e})")
+    check(not v.v_flip.get() and all(t["flip"] == 0 and t["side"] == t["intended"] for t in done),
+          "'add deliberate wrong moves' is off by default: every move follows MI")
     lag = [t["ev_idx"] - t["move_idx"] for t in done]
     print(f"        feedback onset - board's move index: {min(lag)}..{max(lag)} samples "
           f"({min(lag) * 4}..{max(lag) * 4} ms: stream + display latency)")
     v._toggle_arm()
 
-    print("Key mode (fallback), 30% flipped, recording")
-    v.v_mode.set("manual"); v.v_rec.set(True)
+    print("Key mode (fallback), deliberate wrong moves on (30 %), recording")
+    v.v_mode.set("manual"); v.v_rec.set(True); v.v_flip.set(True); v._flip_changed()
     v._toggle_arm(); pump(root, 0.5)
     v._space(Ev(v.cv))
     rng = np.random.default_rng(0)
@@ -137,9 +139,12 @@ def main():
     v._space(Ev(v.cv)); pump(root, 0.5)
     keys = [t for t in v._trials if t["verdict"]]
     v._toggle_arm()
-    check(len(keys) >= 8, f"{len(keys)} key moves scored, {sum(t['flip'] for t in keys)} flipped")
-    check(saved and sum(l != "none" for l in saved[-1][2]) == len(keys),
-          "recording saved with one error/correct label per move (redirected, not written)")
+    check(len(keys) >= 8, f"{len(keys)} key moves scored, {sum(t['flip'] for t in keys)} deliberate errors")
+    check(all((t["side"] != t["intended"]) == bool(t["flip"]) for t in keys),
+          "a deliberate error moves against the key, every other move with it")
+    check(saved and sum(l != "none" for l in saved[-1][2]) == len(keys)
+          and sum(l == "error" for l in saved[-1][2]) == sum(t["flip"] for t in keys),
+          "recording saved: 'error' at each deliberate error, 'correct' at the rest (redirected)")
     if saved:
         cfg, s, labels = saved[-1]
         check(cfg.paradigm == "errp" and s.shape[1] == len(tab.cfg.electrode_names),
@@ -149,7 +154,7 @@ def main():
           "one per-cycle CSV per armed session")
 
     print("EMG mode without EMG")
-    v.v_mode.set("mi"); v.v_src.set("emg"); v._src_changed()
+    v.v_mode.set("mi"); v.v_flip.set(False); v._flip_changed(); v.v_src.set("emg"); v._src_changed()
     v._toggle_arm(); pump(root, 0.5)
     v._space(Ev(v.cv)); pump(root, 1.0)
     check(v.mcu_state == "LOCKED" and "EMG mode" in v.status.cget("text"),

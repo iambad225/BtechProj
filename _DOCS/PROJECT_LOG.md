@@ -279,6 +279,12 @@
 - **Installer:** `install.py` copies the firmware into a CubeMX project and adds the hooks inside USER CODE blocks.
 - **Fix in Nihar's `BCI_ErrP_USB/.../usbd_cdc_if.c`:** `USER CODE END 6` sat above the USB re-arm, so CubeMX regeneration would have stopped USB reception. Moved below the return.
 - `pyserial` added to `biopipe/requirements.txt`. It is needed for a real board and is not installed yet.
+- **No injected errors by default** (user): wrong moves should come only from the MI classifier's own inaccuracy, which the ErrP veto corrects.
+  - New toggle in the STM32 view: **add deliberate wrong moves** (off by default; 30 % when on, adjustable). It works in MI and key mode; before, key mode always flipped 30 %.
+  - The firmware's default flip rate is now 0, and in MI mode a deliberate error moves against the MI decision. `MOVE` reports the decision as `intended` and `flip=1`.
+  - The log marks deliberate errors with `*`; stats split vetoes into deliberate errors vs others; the per-cycle CSV header records the rate.
+  - Key-mode recordings label only deliberate errors as 'error', so they need the toggle on to contain errors.
+  - Tested on real replays: with the toggle off, all 36 MI moves follow MI; with 30 %, 8/36 go against MI. The GUI test passes.
 
 ## Current state
 

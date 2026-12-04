@@ -23,7 +23,7 @@ PNG: `chrome --headless=new --force-device-scale-factor=2 --window-size=1920,108
 **PC:**
 - `biopipe/storage/stm32_export.py`: model blobs, IDs, the filter header;
 - `biopipe/core/stm32_link.py`: protocol, serial port, virtual STM32, Wi-Fi EMG forwarder;
-- `biopipe/gui/stm32_view.py`: Live → *MI + ErrP on the STM32*. It has the SPACE / EMG start-stop toggle, MI or key mode, and the motor dial. Each session writes a per-cycle CSV (`data/stm32_runs/`). Key mode also records labelled ErrP data.
+- `biopipe/gui/stm32_view.py`: Live → *MI + ErrP on the STM32*. It has the SPACE / EMG start-stop toggle, MI or key mode, the motor dial, and an **add deliberate wrong moves** toggle. That toggle is off by default (user, 2026-12-04): the wrong moves come from MI's own inaccuracy and the veto corrects them. On, it turns 30 % of decisions the wrong way. Each session writes a per-cycle CSV (`data/stm32_runs/`). Key mode also records labelled ErrP data.
 
 **Decisions taken (§9):**
 1. Stepper: 28BYJ-48 + ULN2003, half-steps, 4096 per revolution.
@@ -108,7 +108,7 @@ What runs where:
 | PC → MCU | `CFG0` | MI time, settle, hold, veto threshold, ErrP delay, step angle, direction invert | new |
 | PC → MCU | `MODL` | model parameters in chunks + SHA-256 ID (§4.2) | new |
 | PC → MCU | `RUN0` | start / stop from the GUI (SPACE), for use before the EMG works | new |
-| PC → MCU | `MANU` | fallback mode: arrow key = requested direction; the MCU flips 30% of them | new |
+| PC → MCU | `MANU` | fallback mode: arrow key = requested direction; the MCU turns a share the wrong way only if *add deliberate wrong moves* is on | new |
 | MCU → PC | `STATE` | LOCKED / SETTLE / MI / MOVE / ERRP / HOLD, motor position | new (async) |
 | MCU → PC | `START`, `STOP` | from the EMG detector (or `RUN0`) | new (async) |
 | MCU → PC | `MI` | side, p, sample index, MCU time in µs | new (async) |

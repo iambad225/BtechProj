@@ -10,7 +10,8 @@ enum { S_LOCKED, S_SETTLE, S_MI, S_MANUAL, S_EVENT, S_ERRP, S_HOLD, S_COUNT };
 
 typedef struct {
     uint8_t manual;            /* 0: MI decides, 1: arrow keys from the PC (fallback / ErrP calibration) */
-    uint8_t flip_pct;          /* manual mode: share of moves turned the wrong way on purpose */
+    uint8_t flip_pct;          /* deliberate wrong moves, % of decisions (MI or key); 0 = none: the
+                                  * only wrong moves are the MI decoder's own */
     uint16_t settle_ms;        /* after START, before the first MI window */
     uint16_t mi_ms;            /* each cycle: wait this long, then score the newest 2 s (>= 2000) */
     uint16_t hold_ms;          /* after the verdict, before the next cycle */
