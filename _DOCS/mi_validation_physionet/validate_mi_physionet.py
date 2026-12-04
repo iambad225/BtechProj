@@ -4,7 +4,8 @@ Data: Schalk et al. 2004 / Goldberger et al. 2000, https://physionet.org/content
 (ODC-By 1.0). Runs 4, 8 and 12 = imagined left fist (T1) / right fist (T2) with rest (T0), 64 ch,
 160 Hz. Only our 8 headset sites are used (Fz FC5 FC6 C3 Cz C4 P3 P4) unless stated.
 
-Everything is scored through the app's own code (core.eeg_training.train_mi = the Train tab):
+Everything is scored through the app's own code (core.eeg_training.train_mi with rest=True,
+the two-stage model the Train tab used until 2026-12-04; it now trains left vs right only):
 causal 8-30 Hz filter, 2 s windows / 0.5 s step after a 0.4 s transient, trial-grouped stratified
 5-fold CV, balanced accuracy. Run from anywhere:
 
@@ -127,9 +128,9 @@ def leave_one_run_out(runs, fs):
     out = []
     for k in range(len(runs)):
         train = [r for i, r in enumerate(runs) if i != k]
-        ep, y, _, classes = et.collect_mi(train, cfg(fs))
+        ep, y, _, classes = et.collect_mi(train, cfg(fs), rest=True)
         m = TwoStageMI(classes).fit(ep, y)
-        te, yt, _, _ = et.collect_mi([runs[k]], cfg(fs))
+        te, yt, _, _ = et.collect_mi([runs[k]], cfg(fs), rest=True)
         g, r = m.stages(te)
         mi = yt > 0
         out.append({"gate": BA(mi, g > 0.5), "side": BA(yt[mi] - 1, r[mi] > 0.5),
@@ -178,18 +179,18 @@ def main():
         fs = runs["ours_8"][0][2]
         ours = [(X, lab) for X, lab, _ in runs["ours_8"]]
         r = R["subjects"][s] = {}
-        _, m = et.train_mi(ours, cfg(fs))
+        _, m = et.train_mi(ours, cfg(fs), rest=True)
         r["two_stage_riemann"] = stage_scores(m)
-        ep, y, g, classes = et.collect_mi(ours, cfg(fs))
+        ep, y, g, classes = et.collect_mi(ours, cfg(fs), rest=True)
         r["n_trials"] = {c: int(len(np.unique(g[y == i]))) for i, c in enumerate(classes)}
-        r["two_stage_csp_lda"] = stage_scores(et.train_mi(ours, cfg(fs, clf="lda", feats="csp"))[1])
+        r["two_stage_csp_lda"] = stage_scores(et.train_mi(ours, cfg(fs, clf="lda", feats="csp"), rest=True)[1])
         cv = et._grouped_cv(OldThreeClass, ep, y, g, 3)
         r["old_single_3class"] = {"overall": round(float(np.mean(cv[2])), 3)}
         for w, st in ((1000, 250), (3000, 500)):
-            r[f"window_{w}ms"] = stage_scores(et.train_mi(ours, cfg(fs, w, st))[1])
+            r[f"window_{w}ms"] = stage_scores(et.train_mi(ours, cfg(fs, w, st), rest=True)[1])
         for name in ("all_64", "C3_Cz_C4", "alt_8_CP5_CP6_Pz"):
             mm = [(X, lab) for X, lab, _ in runs[name]]
-            r[f"montage_{name}"] = stage_scores(et.train_mi(mm, cfg(fs))[1])
+            r[f"montage_{name}"] = stage_scores(et.train_mi(mm, cfg(fs), rest=True)[1])
         r["leave_one_run_out"] = leave_one_run_out(ours, fs)
         t, erd = erd_curves(runs["ours_8"], fs)
         e = r["erd_mean_0p5_4s"] = {c: {ch: round(float(v[(t >= 0.5) & (t <= 4.0), j].mean()), 1)

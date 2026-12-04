@@ -5,6 +5,7 @@ config + data now so models can be trained once the EEG paradigms are designed.
 """
 from __future__ import annotations
 
+import csv
 import queue
 from collections import deque
 import random
@@ -37,7 +38,7 @@ CONFIG_PATH = "config/eeg.yaml"
 BAND_COLORS = {"delta": "#6c5ce7", "theta": "#0984e3", "alpha": "#e17055",
                "beta": "#00b894", "gamma": "#d63031"}
 # EEG paradigms that run continuously on a sliding window (band, short tag).
-# MI: rest vs MI (gate), then left vs right - both stages in one model.
+# MI: left vs right (the EMG clench replaces the old rest-vs-MI gate).
 LIVE_PARADIGMS = {"mi": ((8.0, 30.0), "MI")}
 # ErrP Live tests: the event-locked arrow task, or statements read for as long as they're shown
 EL_TESTS = ("Cursor (press ←/→)", "Arrow (watch)", "True / false facts")
@@ -51,16 +52,17 @@ MI_START_S = 5.0       # lead-in before the first trial
 
 
 def mi_schedule(classes, reps, secs, pause_s, break_s, ready_s=MI_READY_S):
-    """Sequential MI session: all ``reps`` trials of one cue, then all of the next.
+    """Sequential MI session: all ``reps`` trials of one hand, then all of the next.
 
-    Cues run rest, then the MI classes in config order. Trials of the same cue are ``pause_s``
-    apart (relax, then 'get ready'); between cues a ``break_s`` break ends with 'get ready' for
-    the next cue. Returns ``(phase, label, seconds)`` segments. Pauses are recorded too, labelled
-    'none' (see ``EEGEngine._do_record``), so the signal stays continuous and back-to-back trials
-    of one cue stay separate trials (a trial is a run of one label).
+    Hands run in the order given (no rest class: the EMG clench replaces the rest-vs-MI gate).
+    Trials of the same hand are ``pause_s`` apart (rest, then 'get ready'); between hands a
+    ``break_s`` break ends with 'get ready' for the next one. Returns ``(phase, label, seconds)``
+    segments. Pauses are recorded too, labelled 'none' (see ``EEGEngine._do_record``), so the
+    signal stays continuous and back-to-back trials of one hand stay separate trials (a trial is
+    a run of one label).
     """
     sched = []
-    for b, label in enumerate(["rest"] + list(classes)):
+    for b, label in enumerate(classes):
         for r in range(reps):
             kind, pause = (("relax", pause_s) if r else ("break", break_s) if b
                            else ("start", MI_START_S))
@@ -69,6 +71,21 @@ def mi_schedule(classes, reps, secs, pause_s, break_s, ready_s=MI_READY_S):
             sched.append(("ready", label, min(pause, ready_s)))
             sched.append(("record", label, secs))
     return sched
+
+
+def mi_first_cue(subject, classes, sessions=None):
+    """The hand to start this MI session with: whichever did NOT start the subject's last MI
+    session, so the leading hand alternates and slow drift over a session (electrodes settling,
+    fatigue) can't line up with one hand. The first session starts with ``classes[0]``."""
+    who = subject.strip().lower()
+    for r in (recordings.list_recordings("eeg") if sessions is None else sessions):  # newest first
+        if r["meta"].paradigm != "mi" or r["meta"].subject.strip().lower() != who:
+            continue
+        with open(r["csv"], newline="", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if row and row[-1] in classes:               # first cued trial (skips rest/none)
+                    return next(c for c in classes if c != row[-1])
+    return classes[0]
 
 
 class EEGEngine:
@@ -689,9 +706,12 @@ class EEGTab(ttk.Frame):
         self.show_wf = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="waterfall", variable=self.show_wf,
                         command=self._toggle_waterfall).grid(row=0, column=5, padx=8)
+        # common-average reference on the traces, live; same setting as Config's "Common-avg ref"
+        ttk.Checkbutton(bar, text="CAR", variable=self.v_car,
+                        command=self._toggle_car).grid(row=0, column=6, padx=8)
         # raw-signal quality (railed/flat electrodes are invisible after filtering + CAR)
         self.mon_quality = ttk.Label(bar, text="", foreground="#c0392b", font=("", 9, "bold"))
-        self.mon_quality.grid(row=0, column=6, padx=12, sticky="w")
+        self.mon_quality.grid(row=0, column=7, padx=12, sticky="w")
 
         main = ttk.Frame(t); main.grid(row=1, column=0, sticky="nsew")
         main.columnconfigure(1, weight=1); main.rowconfigure(0, weight=1)
@@ -728,6 +748,12 @@ class EEGTab(ttk.Frame):
         self.wf_frame.columnconfigure(0, weight=1); self.wf_frame.rowconfigure(0, weight=1)
         self.waterfall = Waterfall(self.wf_frame, fmax=self.cfg.filter.bandpass_high)
         self.waterfall.grid(row=0, column=0, sticky="nsew")   # wf_frame shown only when toggled
+
+    def _toggle_car(self):
+        """Show the traces with or without the common-average reference, from the next samples
+        on (display only: recordings stay raw and training/Live never use it). Config's
+        'Common-avg ref' box shares the variable; Apply there saves it."""
+        self.cfg.car = bool(self.v_car.get())
 
     def _toggle_waterfall(self):
         if self.show_wf.get():
@@ -790,8 +816,9 @@ class EEGTab(ttk.Frame):
         ttk.Label(self.mi_frame, text="Break s").grid(row=3, column=0, sticky="e", padx=4)
         self.v_break_s = ttk.Spinbox(self.mi_frame, from_=5, to=120, increment=5, width=5)
         self.v_break_s.set(20); self.v_break_s.grid(row=3, column=1, sticky="w")
-        ttk.Label(self.mi_frame, text="One cue at a time. Pause = between trials of the same "
-                                      "cue, break = between cues; both end with a 2 s get-ready.",
+        ttk.Label(self.mi_frame, text="One hand at a time; the starting hand alternates between "
+                                      "sessions. Pause = rest between trials of the same hand, "
+                                      "break = between hands; both end with a 2 s get-ready.",
                   foreground="#555", wraplength=210).grid(row=4, column=0, columnspan=2,
                                                           sticky="w", pady=(2, 0))
 
@@ -880,11 +907,11 @@ class EEGTab(ttk.Frame):
         self._cue_deadline = time.perf_counter() + float(duration)
         ready = (phase == "ready")
         low = label.lower()
-        if phase == "relax":                     # short pause between trials of the same cue
-            self._cue_fixation(); return
-        if phase in ("start", "break"):          # lead-in, or the long break between cues
-            name = ("REST" if low == "rest" else "LEFT hand" if "left" in low
-                    else "RIGHT hand" if "right" in low else label.upper())
+        if phase == "relax":                     # short rest between trials of the same hand
+            self._cue_text("REST", color="#4a90d9"); return
+        if phase in ("start", "break"):          # lead-in, or the long break between hands
+            name = ("LEFT hand" if "left" in low else "RIGHT hand" if "right" in low
+                    else label.upper())
             self._cue_text("BREAK" if phase == "break" else "STARTING", color="#888",
                            sub=f"next: {name}"); return
         go, prep = "#f1c40f", "get ready"
@@ -936,14 +963,16 @@ class EEGTab(ttk.Frame):
         secs = float(self.v_secs.get()); reps = int(self.v_reps.get())
         classes = [l for l in self.cfg.labels if l.lower() != "rest"] or ["mi_left", "mi_right"]
         self.cfg.paradigm = "mi"; self.cfg.labels = classes
-        schedule = mi_schedule(classes, reps, secs, float(self.v_pause_s.get()),
+        first = mi_first_cue(self.cfg.subject, classes)
+        order = [first] + [c for c in classes if c != first]
+        schedule = mi_schedule(order, reps, secs, float(self.v_pause_s.get()),
                                float(self.v_break_s.get()))
         total = sum(seg[2] for seg in schedule)
         self.engine.start_record(schedule)
-        self.rec_status.config(text=f"Recording MI — {reps} trials each of rest, "
-                                    f"{', '.join(classes)}, one cue at a time "
-                                    f"(~{int(total // 60)}:{int(total % 60):02d} min). "
-                                    "Follow the cue.")
+        self.rec_status.config(text=f"Recording MI — {reps} trials of {' then '.join(order)}, "
+                                    f"rest between trials (~{int(total // 60)}:"
+                                    f"{int(total % 60):02d} min). {first} goes first this "
+                                    "session (it alternates). Follow the cue.")
 
     # ----- ErrP tasks (shared by Record and the ErrP Live test) -----
     def _record_errp(self, task):
@@ -1097,8 +1126,8 @@ class EEGTab(ttk.Frame):
         t = self.t_live
         t.columnconfigure(0, weight=1); t.rowconfigure(3, weight=1)
         ttk.Label(t, text="Run one or more trained EEG models on the live stream "
-                          "(Ctrl/Shift-click to select several). A two-stage MI model shows both "
-                          "stages: rest vs MI, then left vs right. "
+                          "(Ctrl/Shift-click to select several). MI models decide left vs right "
+                          "(an older two-stage model also shows rest vs MI). "
                           "The current config's electrodes must include the model's.",
                   foreground="#555").grid(row=0, column=0, sticky="w", pady=(0, 6))
         bar = ttk.Frame(t); bar.grid(row=1, column=0, sticky="ew", pady=(0, 6))

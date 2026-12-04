@@ -10,8 +10,8 @@ more sessions, and run **live** inference — all from one window.
   → live decoding.
 - **EEG** — a visual **10-20 / 10-10 electrode selector**, a live **band-power monitor**
   (δ/θ/α/β/γ + a toggleable **waterfall** spectrogram) with an **eyes-closed alpha test**, and
-  two trainable decoders: **motor imagery** as a **two-stage** model (rest vs MI, then left vs
-  right; Riemannian tangent space or CSP + a pluggable classifier) and **ErrP** error detection.
+  two trainable decoders: **motor imagery** left vs right (Riemannian tangent space or CSP + a
+  pluggable classifier) and **ErrP** error detection.
 
 Both modalities record to the same schema and are evaluated with **trial-grouped** splits (see
 [On-disk schema](#on-disk-schema)), so accuracy isn't inflated by leaking correlated windows.
@@ -75,17 +75,22 @@ Each Config tab has a **Profile** bar (save/load named configurations under
   *Apply & Save* writes `config/eeg.yaml`.
 - **Monitor** — waveform with µV / Hz / seconds axes (right) + per-channel **band composition**
   δ/θ/α/β/γ (left) + the **alpha (eyes-closed) test**, plus a toggleable **waterfall**
-  spectrogram (frequency × time). On the synthetic source a *simulate eyes-closed* toggle
-  injects alpha for testing. Electrodes are flagged **RAILED** / **FLAT** / *near rail* from the
+  spectrogram (frequency × time). A **CAR** checkbox switches the common-average reference on
+  the traces live (the same setting as Config's *Common-avg ref*; display only: recordings stay
+  raw and training / Live don't use it); untick it to see the ear-referenced signal, which is
+  mostly activity common to all channels. On the synthetic source a *simulate eyes-closed*
+  toggle injects alpha for testing. Electrodes are flagged **RAILED** / **FLAT** / *near rail* from the
   **raw** samples (a railed Cyton input sits at ±187,500 µV): trust the flags, not the traces —
   with common-average reference on, a dead channel still draws a convincing trace. Recording
   warns if a run captured dead channels, and training refuses them with a clear message.
 - **Record** — **subject** + a large subject-facing **cue** display with a corner countdown.
-  Two paradigms: **MI** (rest / left / right cues, **one cue at a time**: all **Reps** trials of
-  rest, then all of left, then all of right; trial length = **Seconds/class**, **Reps** default 10,
-  up to 40; **Pause s** (default 5) between trials of the same cue, **Break s** (default 20)
-  between cues, both ending in a 2 s get-ready; the pauses are recorded as `none` so the signal is
-  continuous and each trial stays its own trial; 10 reps ≈ 5 min) and two **ErrP**
+  Two paradigms: **MI** (left / right, **one hand at a time**: all **Reps** trials of one hand,
+  then all of the other; no rest class. The starting hand **alternates** between a subject's
+  sessions, read from their last MI recording, so slow drift can't side with one hand; type the
+  subject the same way each time. Trial length = **Seconds/class**, **Reps** default 10, up to
+  40; **Pause s** (default 5) of rest between trials of the same hand, **Break s** (default 20)
+  between hands, both ending in a 2 s get-ready; the pauses are recorded as `none` so the signal
+  is continuous and each trial stays its own trial; 10 reps ≈ 3 min 15 s) and two **ErrP**
   tasks that mark each outcome as error or correct:
   - **ErrP (cursor task)** — recommended. A target box lights up left or right; the subject
     presses **←/→** toward it and the cursor moves — the opposite way at **Error rate**. Their own
@@ -100,9 +105,9 @@ Each Config tab has a **Profile** bar (save/load named configurations under
 
   Saved under `data/training/`. **■ Stop recording** ends a session early (MI or ErrP): save what
   was recorded so far, discard it, or carry on; an ErrP task stops at once.
-- **Live** — run a trained MI model on the stream. A two-stage model shows both stages —
-  *stage 1: rest / MI* and *stage 2: left / right* (P(side | MI)) — and decides **rest** unless
-  stage 1 says MI, then the likelier side; the top line reads e.g. `→ mi_left  MI 72% · side 64%`.
+- **Live** — run a trained MI model on the stream: P(left) / P(right) and the likelier side. An
+  older two-stage model shows both stages — *stage 1: rest / MI* and *stage 2: left / right* —
+  and decides **rest** unless stage 1 says MI, e.g. `→ mi_left  MI 72% · side 64%`.
 - **ErrP Live** — test a trained ErrP model on live EEG. ErrP is event-locked, so this runs the
   same cursor or arrow task as Record; at each outcome the −0.2…+0.8 s epoch is cut from the
   continuously filtered stream (same causal 1–10 Hz filter and baseline as training) and
@@ -132,7 +137,7 @@ arrives in bursts. Training and the live tabs use the **same causal filters**, s
 match training exactly.
 
 ### Train tab
-Pick the **modality**; for EEG choose the **paradigm** (`MI (2-stage)` or `ErrP`) and, for MI,
+Pick the **modality**; for EEG choose the **paradigm** (`MI (left/right)` or `ErrP`) and, for MI,
 the **features** (`riemann` default, or `csp`), the **classifier** (`logreg` default, `lda` /
 `svm` / `rf` / `tree`) and Win/Step (default 2000 / 500 ms). ErrP has a fixed pipeline and
 epoch, so none of these is shown for it. Train ErrP on one task's recordings — cursor and
@@ -152,8 +157,7 @@ rating is saved as `rating` in the recording's JSON (0 = not rated) and is shown
   It is also written into the model's JSON.
 - **Name** is your own text.
 - **+ scores** adds the headline cross-validated score(s):
-  - `gate0.74_side0.69` for two-stage MI;
-  - `bal0.78` (balanced accuracy) for other EEG models;
+  - `bal0.78` (balanced accuracy) for EEG models (MI and ErrP);
   - `acc0.91` (subset accuracy) for EMG.
 - Allowed characters are letters, digits, `.`, `_` and `-`; anything else becomes `-`.
 - Saving over an existing name asks before replacing it. An optional **Description** is stored
@@ -175,18 +179,14 @@ sample rate, and label set**; incompatible picks are blocked.
 
 Two EEG models total: **MI** and **ErrP**.
 
-**Why the MI model has two stages.** Rest / left / right is split into two binary decisions,
-each trained and scored on its own: **stage 1** rest vs MI (either hand) on all windows, and
-**stage 2** left vs right on MI windows only; live, the output is rest unless stage 1 says MI,
-then stage 2 picks the side. The Train report gives each stage's balanced accuracy and
-per-class table, then the combined rest / left / right score. Each stage maps the 2 s window's
-8×8 covariance to the Riemannian tangent space at the training mean and feeds a class-balanced
-logistic regression (Barachant et al. 2012); CSP + LDA stays selectable. Checked on public data
-(PhysioNet motor imagery, 5 subjects, our 8 electrodes; see
-`_DOCS/mi_validation_physionet/`): stage 1 0.74, stage 2 0.69, rest / left / right 0.58 vs 0.55
-for the old single 3-class CSP model; best subjects 0.91 (stage 1) and 0.83 (stage 2); left vs
-right tracks how lateralised a person's ERD is. The planned EMG wrist clench will replace stage 1;
-stage 2 then runs alone (`TwoStageMI.side`).
+**MI model: left vs right.** Rest is not trained: the EMG wrist clench starts and stops the
+control loop, replacing a rest-vs-MI gate, so MI only has to pick the side (rest in older
+recordings is ignored). The 2 s window's 8×8 covariance is mapped to the Riemannian tangent
+space at the training mean and fed to a class-balanced logistic regression (Barachant et al.
+2012); CSP + LDA stays selectable. Checked on public data (PhysioNet motor imagery, 5 subjects,
+our 8 electrodes; see `_DOCS/mi_validation_physionet/`, which still scores the earlier two-stage
+model via `train_mi(..., rest=True)`): left vs right 0.69 on average, best subject 0.83 (rest vs
+MI 0.74); left vs right tracks how lateralised a person's ERD is.
 
 **Why the ErrP model uses spatial filtering.** On this headset ~95% of the 1–10 Hz power is common
 to all eight channels (the ear reference's own activity), and the error response is a small

@@ -220,10 +220,21 @@
   - Recording JSON `n_trials` now counts labelled trials only (not the `none` runs)
   - Checked by replaying the real MI recording (6 reps: 18 trials, 6 per cue; 5.2 s gaps within a cue, 20.2 s between cues; saved, reloaded and trained)
 
+- **2026-12-04 — MI left / right only; starting hand alternates**
+  - MI Record drops the rest block (user: rest doesn't need training): a session is all trials of one hand, then the other; the pause between trials of the same hand now shows **REST**
+  - The starting hand alternates automatically between a subject's sessions (read from their last MI recording; the first session starts with left), so slow drift can't line up with one hand
+  - MI training is left vs right only: rest in older recordings is ignored; Train tab paradigm renamed `MI (left/right)`; model names get `bal…` scores
+  - Two-stage training kept behind `train_mi(…, rest=True)` / `collect_mi(…, rest=True)`; the PhysioNet validation script now passes it, so its saved results stay reproducible; Live still runs older two-stage models
+  - Checked on the real MI recording replayed as 3 sessions: left-first, right-first, left-first; 6 + 6 trials each, 5.2 s rest within a hand, 20.2 s between hands; old recording with rest trains left vs right; `rest=True` still gives the two-stage model
+
+- **2026-12-04 — CAR checkbox on the EEG Monitor**
+  - New **CAR** checkbox in the Monitor bar switches the common-average reference on the traces live; it shares Config's *Common-avg ref* setting (Apply there saves it); display only — recordings stay raw, training and Live don't use CAR
+  - Checked by replaying the real MI recording through the Monitor path: CAR on → channel average 0 (traces ~0.13 µV); CAR off → ~1.17 µV, of which ~1.16 µV is common to all channels (the ear reference)
+
 ## Current state
 
 - **EEG tab subtabs:** Config · Monitor · Record · Live · ErrP Live (arrow feedback or true/false facts test)
-- **EEG models:** two-stage MI (rest vs MI, then left vs right; Riemannian tangent space or CSP + pluggable classifier) and ErrP (xDAWN + Riemannian tangent space + logistic regression)
+- **EEG models:** MI left vs right (Riemannian tangent space or CSP + pluggable classifier; rest not trained, the EMG clench replaces the gate) and ErrP (xDAWN + Riemannian tangent space + logistic regression)
 - **EMG:** multi-label classifier with Config · Monitor · Record · Live
 - **Evaluation:** trial-grouped stratified k-fold CV with a per-class report
 - **Signal quality:** raw-sample railed / flat / near-rail checks; data-delay readout
@@ -238,7 +249,7 @@
 - Fix the recurring railed channels (Fz, FC5, FC6, C3, P3, P4) — contact / wiring
 - Record our own MI sessions (≥ 40 trials per hand over several sessions, kinesthetic imagery) and check the C3 / C4 ERD lateralisation before tuning; ≥ 200 ErrP trials
 - Raise ErrP from 0.78 towards 85%: more cursor runs; then build the MI-driven ErrP task and the MI / ErrP reinforcement-learning loop
-- Methodology PDF still describes MI as CSP-based: update it for the two-stage model
+- Methodology PDF still describes MI as CSP-based: update it for the left / right model
 - Deferred: EMG-gated control loop; confidence threshold and smoothing for drone commands
 - Housekeeping: stale root `eeg_config.yaml` (old pipeline) left untracked
 - Before the stage 3 review: fix or defend the flagged slide claims; run the demo from `errp-live-timing` with a retrained ErrP model and a 1–45 Hz Monitor band-pass

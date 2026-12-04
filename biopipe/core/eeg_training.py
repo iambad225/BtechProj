@@ -1,8 +1,10 @@
 """Train the EEG paradigms from recorded sessions.
 
-  mi   : rest / left / right        -> two stages, each scored on its own: rest vs MI (the
-                                       gate), then left vs right on MI windows; each stage is
-                                       Riemannian tangent space (or CSP) + a pluggable classifier
+  mi   : left vs right              -> Riemannian tangent space (or CSP) + a pluggable classifier;
+                                       rest is not trained (the EMG clench replaces the old
+                                       rest-vs-MI gate). ``rest=True`` (kept for the PhysioNet
+                                       validation) trains rest / left / right as two stages:
+                                       rest vs MI (the gate), then left vs right on MI windows
   errp : error vs correct feedback  -> xDAWN + Riemannian tangent space + logistic regression
 
 Windows/epochs are grouped by trial (recording segment / feedback event) and validated with
@@ -47,15 +49,16 @@ def _windows(seg: np.ndarray, win: int, step: int):
 
 
 # ---------- collection ----------
-def collect_mi(sessions, cfg):
+def collect_mi(sessions, cfg, rest=False):
     """Windows for the MI model.
 
-    Returns (epochs, y, groups, classes) where ``classes`` is rest-first, e.g.
-    ``["rest", "mi_left", "mi_right"]`` (2 classes if rest is absent from the data). Rest windows
-    train the two-stage model's gate (rest vs MI).
+    Returns (epochs, y, groups, classes) with ``classes`` the two MI labels, e.g.
+    ``["mi_left", "mi_right"]``; rest (in older recordings) and 'none' pauses are skipped. With
+    ``rest=True`` rest windows are kept and come first (``["rest", "mi_left", "mi_right"]``) for
+    the two-stage model's gate.
     """
     mi = [l for l in cfg.labels if l.lower() != "rest"][:2]
-    wanted = ["rest"] + mi
+    wanted = (["rest"] if rest else []) + mi
     win, step, trans = cfg.window_samples, cfg.step_samples, cfg.transient_samples
     buckets = {c: [] for c in wanted}                 # class -> list of (epoch, trial)
     trial = 0
@@ -166,21 +169,21 @@ def _cv_metrics(cv, classes) -> dict:
 
 
 # ---------- trainers ----------
-def train_mi(sessions, cfg) -> Tuple[MIModel, dict]:
-    """rest + left + right -> TwoStageMI (gate, then side); two classes -> one binary MIModel.
+def train_mi(sessions, cfg, rest=False) -> Tuple[MIModel, dict]:
+    """Left vs right -> one binary MIModel (what the app trains: rest is ignored).
 
-    Each stage gets its own grouped CV (the gate on all windows, the side on MI windows only),
-    and the whole cascade is scored on rest / left / right as well.
+    With ``rest=True`` and rest in the data -> TwoStageMI (gate, then side): each stage gets its
+    own grouped CV (the gate on all windows, the side on MI windows only), and the whole cascade
+    is scored on rest / left / right as well.
     """
-    epochs, y, groups, classes = collect_mi(sessions, cfg)
+    epochs, y, groups, classes = collect_mi(sessions, cfg, rest=rest)
     clf = getattr(cfg, "model_type", "logreg") or "logreg"
     feats = getattr(cfg, "mi_features", "riemann") or "riemann"
     if len(classes) < 2:
-        raise ValueError("Need at least two classes (e.g. rest + MI, or mi_left + mi_right) "
-                         "in the recordings.")
+        raise ValueError("Need both MI classes (e.g. mi_left and mi_right) in the recordings.")
     if len(epochs) < 12 or len(np.unique(y)) < len(classes):
         raise ValueError(f"Not enough MI data ({len(epochs)} windows over classes {classes}). "
-                         "Record rest + both MI classes with more reps.")
+                         "Record both hands with more reps.")
     metrics = {"paradigm": "mi", "classes": classes, "classifier": clf, "features": feats,
                "filter": "causal", "n_windows": len(epochs),
                "n_trials": int(len(np.unique(groups)))}

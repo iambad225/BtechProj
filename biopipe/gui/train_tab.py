@@ -1,7 +1,7 @@
 """Unified Train tab: build a model from one or more recorded sessions.
 
 EMG -> multi-label gesture classifier (band-power/Hudgins features).
-EEG -> pick a paradigm: MI (two stages: rest vs MI, then left vs right) or ErrP (xDAWN + Riemann).
+EEG -> pick a paradigm: MI (left vs right; rest is not trained) or ErrP (xDAWN + Riemann).
 Only compatible recordings can be pooled (same electrode->channel map, sample rate, labels).
 """
 from __future__ import annotations
@@ -20,12 +20,12 @@ import storage.models as models
 from storage.schema import ModelMeta, ChannelInfo, now_iso, name_token
 
 # EEG paradigm -> (label shown, recording tag it trains from, features name)
-# MI: rest vs MI (gate), then left vs right - one model with two stages. ErrP: event-locked.
+# MI: left vs right (the EMG clench replaces the rest-vs-MI gate). ErrP: event-locked.
 EEG_PARADIGMS = {
-    "MI (2-stage)": ("mi", "mi", "riemann"),
+    "MI (left/right)": ("mi", "mi", "riemann"),
     "ErrP": ("errp", "errp", "xdawn+riemann"),
 }
-MI_LABEL = "MI (2-stage)"
+MI_LABEL = "MI (left/right)"
 RATINGS = (1, 2, 3, 4, 5)      # user's rating of how much a recording helps a model's accuracy
 
 
