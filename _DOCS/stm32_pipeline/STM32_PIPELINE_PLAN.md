@@ -28,7 +28,7 @@ PNG: `chrome --headless=new --force-device-scale-factor=2 --window-size=1920,108
 **Decisions taken (§9):**
 1. Stepper: 28BYJ-48 + ULN2003, half-steps, 4096 per revolution.
 2. EMG: Wi-Fi digitiser → PC → board (`EMGI`, isolated by having no wire). Alternatively, the isolated UART (option 1). Detection is on the STM32 either way.
-3. Nihar's branch is merged into `stm32-pipeline`. TRIAL3 stays as it was; PIPE1 is a new folder.
+3. Nihar's branch was merged into `stm32-pipeline`; PIPE1 is a new folder. Since 2026-12-04 his TRIAL3 folders are no longer tracked on `main` / `stm32-pipeline`: they stay on his branch `stm32-mi-errp`.
 4. Models are uploaded at runtime; compiled-in defaults are optional.
 5. Feedback onset: screen paint time (default) or the board's motor command, chosen in the GUI.
 6. On STOP the motor stays where it is.

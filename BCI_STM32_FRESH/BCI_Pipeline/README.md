@@ -1,6 +1,6 @@
 # BCI_Pipeline: the MI + ErrP loop on the STM32 ("PIPE1")
 
-This builds on Nihar's TRIAL3 (`../BCI_Final_Trial`), which stays as it was for his tools.
+The covariance, tangent-space, filter start-up and baseline code is adapted from Nihar Joshi's TRIAL3 firmware (branch `stm32-mi-errp`). It is made precision-generic here, with the Jacobi tolerance following the precision (1e-6 in float, 1e-14 in double).
 
 ```
 Cyton + dongle ──► PC (biopipe) ──USB CDC──► STM32F4
@@ -28,7 +28,7 @@ The GUI side is biopipe: **Live → "MI + ErrP on the STM32"**. Its code is in
 | Motor | dial on screen | 28BYJ-48 half-steps, ramp, coils off when idle |
 | Feedback onset | the moment it draws the move, as a stream index (`EVNT`) | epoch locked to that index |
 
-The models are trained in biopipe as before. The GUI exports them, checks that both use the same 8 electrodes in the same order, and uploads them over USB when the board's model ID differs (the ID is the first 16 hex digits of the `.joblib`'s SHA-256). `stm32_export.defaults_header()` can also compile them in.
+The models are trained in biopipe as before. The GUI exports them, checks that both use the same 8 electrodes in the same order, and uploads them over USB when the board's model ID differs (the ID is the first 16 hex digits of the `.joblib`'s SHA-256). `stm32_export.defaults_header()` can also compile them in. Details: [Models: uploaded at Arm, not flashed](#models-uploaded-at-arm-not-flashed).
 
 ## Accuracy against biopipe (real recordings)
 
@@ -67,7 +67,7 @@ The `Core/` sources are the same for both boards. Only the CubeMX project around
 
 ### CubeMX settings
 
-| | NUCLEO-F446ZE (Amogh) | STM32F407G-DISC1 (Nihar) |
+| | NUCLEO-F446ZE | STM32F407G-DISC1 |
 |---|---|---|
 | RCC | HSE = BYPASS clock source (8 MHz from the ST-LINK MCO) | HSE = Crystal/Ceramic Resonator (8 MHz) |
 | Clock | PLLM 4, PLLN 168, PLLP 2, PLLQ 7 → HCLK 168 MHz, USB 48 MHz; APB1 ÷4 = 42 MHz (timers 84), APB2 ÷2 = 84 MHz | PLLM 8, PLLN 336, PLLP 2, PLLQ 7 → same |
@@ -124,6 +124,34 @@ First power-on:
 
 The `us=` field on every `MI:` and `ERRP:` line is the decode time measured on the board.
 
+### Models: uploaded at Arm, not flashed
+
+The firmware is flashed once. The trained models go over USB into the board's RAM each time you click **Arm**, so you can change models without rebuilding or reflashing.
+
+When you click Arm:
+1. **Export** (`biopipe/storage/stm32_export.py`). The GUI loads the MI and ErrP models you picked and converts each into a fixed-size float32 block that the firmware reads as-is (`Core/Inc/bci_model.h`). It refuses a pair that does not use the same 8 electrodes in the same order.
+   - MI: 412 bytes (reference matrix 8×8, 36 weights, bias, which class is "right").
+   - ErrP: 9,024 bytes (xDAWN filters 8×4, prototypes 8×250, reference matrix 12×12, 78 weights, bias).
+2. **ID check.** The GUI asks the board which models it holds (`MID0`). A model's ID is the first 16 hex digits of its `.joblib` file's SHA-256; if the board already has that model, nothing is sent.
+3. **Upload.** Otherwise the GUI sends `MODB` (type, size, ID), then `MODC` 64-byte chunks, then `MODE` with the CRC-32 of the block. The board checks:
+   - the size;
+   - that the chunks arrive in order;
+   - the CRC;
+   - the magic number (`BMI1` / `BEP1`), and that every value is finite.
+
+   If a check fails, it replies `ERR:MOD_*` and that model stays empty. Uploads are refused while the loop is running.
+
+The GUI then shows "on the board: MI … · ErrP …".
+
+**Persistence.** The models live in RAM only (`Core/Src/bci_model.c`), so a reset or power-off clears them. The next Arm uploads them again automatically. The PC is connected anyway to stream the EEG.
+
+**Optional: build the models into the firmware.**
+1. Generate the header from Python with `stm32_export.defaults_header(pair)`, where `pair` comes from `export_pair(...)`. Save it as `Core/Inc/bci_model_defaults.h`.
+2. In CubeIDE, add the symbol `BCI_HAVE_DEFAULT_MODELS` (Project → Properties → C/C++ Build → Settings → MCU GCC Compiler → Preprocessor).
+3. Rebuild and flash.
+
+The board then boots with those models, and Arm still replaces them over USB when you pick different ones. Checked with the real models (`amogh_mi_1st_trial_bal0.64`, `Amogh_cursor_bal0.84`): the compiled-in models come up with the same IDs and the same bytes as an upload. There is no GUI button or script for this yet; it only saves the upload step.
+
 ### Hooks added by install.py
 
 The script copies `Core/Inc` and `Core/Src`, backs up anything it replaces, and adds these hooks, each inside a USER CODE block so CubeMX regeneration keeps them:
@@ -169,7 +197,7 @@ Set the thresholds in the GUI against the live envelope bar.
 
 The detector's timing was tested on real muscle bursts from the EEG recordings, since the repo has no wrist-EMG recording yet. The jaw clenches in `amogh-mi-jaw` raise muscle-band power by only 0–19 % per cue, which is too weak for a threshold detector. Calibrate on real wrist EMG before relying on it.
 
-Per Nihar's note: never connect electrodes on a person to anything USB- or mains-powered.
+Never connect electrodes on a person to anything USB- or mains-powered.
 
 ## Protocol (PIPE1)
 
@@ -193,9 +221,3 @@ Per Nihar's note: never connect electrodes on a person to anything USB- or mains
 - **Replies:** `VER`, `MID`, `CFG`, `MOD`, `STAT`, `OK:RESET`, `ERR:…`.
 
 The board accepts an onset index from 25 samples before its move to 500 after it. Without one within the event timeout, the move is undone and there is no verdict.
-
-## Changes to Nihar's code
-
-- **`BCI_ErrP_USB/USB_DEVICE/App/usbd_cdc_if.c`.** `/* USER CODE END 6 */` sat above the re-arm (`SetRxBuffer`, `ReceivePacket`) and the `return`. CubeMX regeneration would have dropped the re-arm and stopped USB reception after the first packet. The marker now sits below the `return`.
-- **Jacobi eigen-solver (TRIAL3 `bci_inference`), as reused here.** The 1e-14 convergence tolerance can never be met in float. Here the tolerance follows the precision: 1e-6 in float, 1e-14 in double.
-- **No other changes.** His Ledoit-Wolf, tangent space, filter start-up (x − x0 from rest equals biopipe's steady-state start, since the band-pass has zero DC gain) and baseline code is used as written, made precision-generic.

@@ -19,3 +19,13 @@ BCI_STM32_FRESH/BCI_Pipeline/Tests/results/
 
 # Built executable (produced by biopipe/build_exe.bat, ~600 MB)
 /biopipe.exe
+
+# Kept on disk, not tracked (not part of the end-to-end system): the TRIAL3 firmware folders
+# (they stay on branch stm32-mi-errp) and the 4-channel EMG board design
+/BCI_STM32_FRESH/.gitignore
+/BCI_STM32_FRESH/BCI_ErrP_USB/
+/BCI_STM32_FRESH/BCI_Final_Trial/
+/BCI_STM32_FRESH/MI_Integration/
+/BCI_STM32_FRESH/Python_Test/
+/4channel emg acquisition/
+BCI_STM32_FRESH/BCI_Pipeline/**/__pycache__/

@@ -1,6 +1,6 @@
 /* BCI pipeline firmware: fixed sizes and the maths precision switch.
- * Builds on TRIAL3 (BCI_Final_Trial). The PC streams raw EEG; filtering, the MI and ErrP decoders,
- * the loop controller, EMG start/stop and the stepper run here. */
+ * Builds on Nihar Joshi's TRIAL3 (branch stm32-mi-errp). The PC streams raw EEG; filtering, the MI
+ * and ErrP decoders, the loop controller, EMG start/stop and the stepper run here. */
 #ifndef BCI_CONFIG_H
 #define BCI_CONFIG_H
 #include <stdint.h>
