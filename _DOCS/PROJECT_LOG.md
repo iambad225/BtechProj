@@ -285,6 +285,8 @@
   - The log marks deliberate errors with `*`; stats split vetoes into deliberate errors vs others; the per-cycle CSV header records the rate.
   - Key-mode recordings label only deliberate errors as 'error', so they need the toggle on to contain errors.
   - Tested on real replays: with the toggle off, all 36 MI moves follow MI; with 30 %, 8/36 go against MI. The GUI test passes.
+- Branch `stm32-pipeline` pushed to GitHub (`78d257e`, not merged into `main`). Flashing guide and per-board CubeMX/GPIO settings: `BCI_STM32_FRESH/BCI_Pipeline/README.md`.
+- STM32 README: new **Boards and flashing** section: the same `Core/` code on both boards (one build each), the full CubeMX settings per board (RCC, SYS, USB host-default fix on the Discovery, USART6 RX on PG9, PC0 note), flashing steps (CubeIDE project, linker stack, `install.py`, `-O2`, ST-LINK, user USB, pyserial, first power-on), wiring. Then a **Running it** list (Cyton source in Config, board port, models on the same 8 electrodes, start/stop source, Arm), "leave the ST-LINK cable in: it powers the board", ESP32 digitiser flashing (SSID, PC IP, EMG Hz, battery, firewall for UDP 4211), and a note that the steps are untested on a real board.
 
 ## Current state
 

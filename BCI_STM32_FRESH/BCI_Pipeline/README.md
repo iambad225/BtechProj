@@ -61,28 +61,70 @@ python Tests/test_gui_virtual.py
 
 **Not tested on hardware yet:** the CubeMX integration, USB throughput on a real board, the stepper on a real ULN2003, and decode times on the MCU. Every `MI:` and `ERRP:` line carries `us=` (DWT cycle counter) for the speed measurements.
 
-## Boards and CubeMX
+## Boards and flashing
 
-Use a fresh STM32CubeIDE project per board, then run `install.py`.
+The `Core/` sources are the same for both boards. Only the CubeMX project around them differs (chip, clock, pins). `board_config.h` picks the EMG UART and the LED from the chip define CubeMX sets (`STM32F407xx` → USART2 / PD12, otherwise USART6 / PB0), so no code changes are needed. Build once per board: a `.elf` built for one board does not run on the other.
+
+### CubeMX settings
 
 | | NUCLEO-F446ZE (Amogh) | STM32F407G-DISC1 (Nihar) |
 |---|---|---|
-| Clock | HSE 8 MHz bypass (ST-LINK MCO); PLLM 4, PLLN 168, PLLP 2, PLLQ 7 → HCLK 168 MHz, USB 48 MHz; APB1 42 MHz (timers 84), APB2 84 MHz | HSE 8 MHz crystal; PLLM 8, PLLN 336, PLLP 2, PLLQ 7 → 168 MHz, USB 48 MHz |
-| USB | USB_OTG_FS Device_Only (PA11/PA12, connector CN13), VBUS sensing off; Middleware USB_DEVICE → CDC | USB_OTG_FS Device_Only (CN5) → CDC |
+| RCC | HSE = BYPASS clock source (8 MHz from the ST-LINK MCO) | HSE = Crystal/Ceramic Resonator (8 MHz) |
+| Clock | PLLM 4, PLLN 168, PLLP 2, PLLQ 7 → HCLK 168 MHz, USB 48 MHz; APB1 ÷4 = 42 MHz (timers 84), APB2 ÷2 = 84 MHz | PLLM 8, PLLN 336, PLLP 2, PLLQ 7 → same |
+| SYS | Debug = Serial Wire; timebase = SysTick | same |
+| USB | USB_OTG_FS Device_Only (PA11/PA12, connector CN13), VBUS sensing off; Middleware USB_DEVICE → Communication Device Class | USB_OTG_FS Device_Only (CN5) → CDC. The board defaults set **Host_Only + USB_HOST**: change to Device_Only and disable USB_HOST |
 | 10 kHz tick | TIM6: PSC 83, ARR 99, NVIC "TIM6 global and DAC" on | same |
-| Stepper (ULN2003 IN1-IN4) | PF12, PF13, PF14, PF15 = Zio D8, D7, D4, D2; GPIO output, labels **STEP_IN1 … STEP_IN4** | PE7, PE8, PE9, PE10, labels STEP_IN1 … 4 |
-| EMG UART (wired option) | USART6 async 115200 8N1, RX PG9 (D0), global interrupt on | USART2, RX PA3 |
-| LED | LD1 PB0 (default) or label LED_STATUS | LD4 PD12 |
+| Stepper (ULN2003 IN1-IN4) | PF12, PF13, PF14, PF15 = Zio D8, D7, D4, D2; GPIO_Output push-pull, initial Low, labels **STEP_IN1 … STEP_IN4** | PE7, PE8, PE9, PE10, labels STEP_IN1 … 4 |
+| EMG UART (wired option) | USART6 async 115200 8N1, RX on **PG9 (D0)** (CubeMX defaults to PC7: click PG9 → USART6_RX), global interrupt on | USART2, RX PA3, global interrupt on |
+| LED | LD1 PB0 (board default) or label LED_STATUS | LD4 PD12 (board default) |
 | Linker | `_Min_Stack_Size = 0x2000` | same |
+
+- The code drives whichever pins carry the labels STEP_IN1 … STEP_IN4. Without the labels the motor is disabled; `install.py --check` reports it.
+- No wired EMG: leave the UART out and set `BCI_HAS_EMG_UART 0` in `board_config.h` (the installer warns). The Wi-Fi EMG path needs no STM32 pins.
+- Discovery: if the board defaults added PC0 (`OTG_FS_PowerSwitchOn`, active low), set its initial level High, so the board does not drive 5 V onto CN5.
+- Keep CubeMX's default SysTick time base. If the HAL time base is a timer, set `BCI_OWN_HAL_CALLBACKS 1` in `board_config.h` (`install.py` detects this).
 
 Static RAM is about 92 KB: filtered rings 48 KB, decoder work area 21 KB, models 9.5 KB, USB FIFOs 10 KB. With CubeMX's USB buffers and the stack it fits in 128 KB.
 
-Keep CubeMX's default SysTick time base. If the HAL time base is a timer, set `BCI_OWN_HAL_CALLBACKS 1` in `board_config.h` (`install.py` detects this).
+### Flashing
 
-```powershell
-python install.py --project "C:\path\to\CubeProject" --check
-python install.py --project "C:\path\to\CubeProject"
-```
+The repo holds the firmware sources and `install.py`, not a CubeIDE project: CubeMX generates the HAL and startup code per board. These steps have not been run on a real board yet: the settings come from the boards' manuals and the code. Once per board:
+
+1. STM32CubeIDE → **New STM32 Project → Board Selector** → NUCLEO-F446ZE or STM32F407G-DISC1. Accept "initialize all peripherals with their default mode".
+2. Set the CubeMX settings above in the `.ioc`, then **Generate Code**.
+3. In the linker script (`STM32F446ZETX_FLASH.ld` / `STM32F407VGTX_FLASH.ld`) set `_Min_Stack_Size = 0x2000;`. The installer warns about it but does not edit it.
+4. Install the firmware into the project, from this folder:
+   ```powershell
+   python install.py --project "C:\path\to\CubeProject" --check
+   python install.py --project "C:\path\to\CubeProject"
+   ```
+5. In CubeIDE: Refresh (F5), then **Project → Build**.
+   - Use `-O2` (Project → Properties → C/C++ Build → Settings → MCU GCC Compiler → Optimization). `-O0` works, but the decoders run slower.
+   - Keep the default FPU setting (fpv4-sp-d16, hard float): it runs the decoders on the FPU.
+6. Plug in the **ST-LINK USB** (CN1 on both boards) and click **Run**; the first time, choose "STM32 C/C++ Application".
+   - Or flash the `.elf` with STM32CubeProgrammer.
+   - On the NUCLEO, you can also drag the `.bin` onto its USB drive.
+   - Leave this cable in: it powers the board.
+7. Plug a second cable into the **user USB** (NUCLEO CN13, Discovery CN5). Windows lists it as a COM port; no driver is needed.
+
+### Running it
+
+1. Install pyserial once (`pip install pyserial`), then start biopipe (`python main.py` in `biopipe/`).
+2. **EEG → Config:** Source `cyton`, Cyton port = the dongle's COM port, **Apply & Save**. The board's COM port is a different one.
+3. **EEG → Live → "MI + ErrP on the STM32":** pick the board's COM port and click Connect. It reports `PIPE1 · F446ZE` (or `F407DISCO`).
+4. Pick an MI model and an ErrP model trained in biopipe on the same 8 electrodes (the GUI refuses a mismatch).
+5. Choose the start/stop source (SPACE bar, or EMG wrist clench and its input) and the mode (MI or keys).
+6. Click **Arm**: the models upload if the board's IDs differ, and the PC starts forwarding the EEG.
+7. Start with SPACE or a single clench; stop with SPACE or a double clench.
+
+First power-on:
+1. Connect and arm.
+2. In key mode with SPACE start, the arrow keys step the motor and the ULN2003 board's LEDs cycle.
+3. Then switch to MI mode with the headset.
+
+The `us=` field on every `MI:` and `ERRP:` line is the decode time measured on the board.
+
+### Hooks added by install.py
 
 The script copies `Core/Inc` and `Core/Src`, backs up anything it replaces, and adds these hooks, each inside a USER CODE block so CubeMX regeneration keeps them:
 
@@ -96,8 +138,9 @@ The script copies `Core/Inc` and `Core/Src`, backs up anything it replaces, and 
 
 `board_stm32.c` provides the TIM6 and UART callbacks.
 
-Wiring:
-- **28BYJ-48 + ULN2003.** Power the ULN2003 board from a separate 5 V supply (a 28BYJ-48 draws ~0.2 A with two coils on), with its GND joined to the board's GND.
+### Wiring
+
+- **28BYJ-48 + ULN2003.** IN1 … IN4 to STEP_IN1 … 4 (the board's 3.3 V outputs drive the ULN2003). Power the ULN2003 board from a separate 5 V supply (≥ 0.5 A; a 28BYJ-48 draws ~0.2 A with two coils on), with its GND joined to the board's GND.
 - **Direction.** If the shaft turns the wrong way for "left = clockwise", tick *reverse motor* in the GUI.
 
 ## EMG (start / stop)
@@ -106,6 +149,14 @@ Wiring:
 
 - **Wi-Fi (default):** UDP packets to the PC (port 4211). biopipe forwards the samples to the board over USB (`EMGI`). No wire touches the body side, so nothing else is needed for isolation.
 - **Wired UART:** frames `A5 5A seq lo hi chk` into USART6/USART2. Use this only through a digital isolator (ISO7721, ADuM1201), each side powered by its own MCU and with no shared ground.
+
+Flashing the ESP32:
+1. Arduino IDE with the ESP32 board package; board "ESP32 Dev Module".
+2. In the sketch, choose the output (`OUT_UDP` or `OUT_UART`).
+   - For Wi-Fi, also set `SSID`, `PASSWORD` and `pc` = the PC's IP address (`ipconfig`).
+   - Keep `FS = 500` and set "EMG Hz" in the GUI to the same value.
+3. Upload over USB, then unplug USB and run it from its battery before attaching electrodes.
+4. Wi-Fi: if the GUI's envelope bar stays flat, allow Python through Windows Firewall for UDP 4211 (Windows usually asks the first time).
 
 Either way, the detector runs on the STM32:
 1. high-pass at 20 Hz, rectify, 5 Hz envelope;
