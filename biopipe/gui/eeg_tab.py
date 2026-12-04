@@ -32,6 +32,7 @@ from gui.widgets.bars import StackedBars, LevelBars
 from gui.widgets.montage_10_20 import Montage1020
 from gui.widgets.profile_bar import ProfileBar
 from gui.widgets.waterfall import Waterfall
+from gui.stm32_view import STM32View
 from scipy.signal import welch
 
 CONFIG_PATH = "config/eeg.yaml"
@@ -409,6 +410,62 @@ class EEGEngine:
         proba = np.asarray(s["model"].predict_proba([buf[-s["win"]:][:, s["cols"]]])[0], dtype=float)
         return proba, int(np.argmax(proba))
 
+    # ----- MI + ErrP on the STM32: the PC only forwards the raw stream -----
+    def start_stm(self, link, cols, record=False):
+        """Forward each raw chunk (the models' electrodes, in their order) to the STM32 as EEG0
+        frames. MCU sample k is global sample g0 + k (g0 = the first forwarded sample), so a PC
+        time maps to an MCU index with stm_index_at(). ``record``: keep the raw stream (all
+        channels) from g0 on, for saving with event labels (stm_finish)."""
+        with self._lock:
+            self._stm = {"link": link, "cols": list(cols), "g0": None, "sent": 0, "err": None,
+                         "rec": [] if record else None}
+            self._el_buf = np.zeros((0, self.cfg.n_channels)); self.quality = []
+        self._el_qt = 0.0
+        self.mode = "stm"
+
+    def stm_index_at(self, t):
+        """MCU sample index of the sample acquired at PC time ``t`` (None before the first chunk)."""
+        g0 = self._stm["g0"]
+        return None if g0 is None else self.index_at(t) - g0
+
+    def stm_sent(self):
+        return self._stm["sent"]
+
+    def _do_stm(self, new, g_end):
+        s = self._stm
+        if not new.shape[0]:
+            return
+        if s["g0"] is None:
+            s["g0"] = g_end - new.shape[0]
+        if s["err"] is None:
+            try:
+                s["link"].send_eeg(s["sent"], new[:, s["cols"]])
+                s["sent"] += new.shape[0]
+            except Exception as ex:                 # port gone: report once, keep the stream
+                s["err"] = str(ex)
+                self.events.put(("stm_error", str(ex)))
+        fs = self.cfg.sample_rate
+        with self._lock:
+            self._el_buf = np.vstack([self._el_buf, new])[-fs:]
+            if s["rec"] is not None:
+                s["rec"].append(new.copy())
+            raw = self._el_buf
+        now = time.perf_counter()
+        if now - self._el_qt > 0.5:
+            self._el_qt = now
+            q = channel_status(raw)
+            with self._lock:
+                self.quality = q
+
+    def stm_finish(self):
+        """Stop forwarding; returns the recorded raw stream (or None) - MCU index = row."""
+        with self._lock:
+            rec = self._stm.get("rec") if getattr(self, "_stm", None) else None
+            self.mode = "idle"
+        if not rec:
+            return None
+        return np.vstack(rec)
+
     def _do_scans(self, raw, fbuf, start, total, pre, post):
         """Facts test: classify each due sliding epoch of every open statement."""
         fs = self.cfg.sample_rate
@@ -471,6 +528,8 @@ class EEGEngine:
                 self._do_errp_live(new, g_end)
             elif mode == "mi_errp":
                 self._do_mi_errp(new, g_end)
+            elif mode == "stm":
+                self._do_stm(new, g_end)
             elif mode == "record":
                 self._do_record(new)
             elif mode == "errp":
@@ -1170,11 +1229,15 @@ class EEGTab(ttk.Frame):
         ttk.Radiobutton(sw, text="Run models", value="models", variable=self.v_live_mode,
                         command=self._live_mode).grid(row=0, column=0, padx=(0, 14))
         ttk.Radiobutton(sw, text="MI + ErrP loop", value="loop", variable=self.v_live_mode,
-                        command=self._live_mode).grid(row=0, column=1)
+                        command=self._live_mode).grid(row=0, column=1, padx=(0, 14))
+        ttk.Radiobutton(sw, text="MI + ErrP on the STM32", value="stm", variable=self.v_live_mode,
+                        command=self._live_mode).grid(row=0, column=2)
         t = self.live_models_frame = ttk.Frame(top)
         t.grid(row=1, column=0, sticky="nsew")
         self.mx_frame = ttk.Frame(top)
         self.mx_frame.grid(row=1, column=0, sticky="nsew"); self.mx_frame.grid_remove()
+        self.stm_view = STM32View(top, self)
+        self.stm_view.grid(row=1, column=0, sticky="nsew"); self.stm_view.grid_remove()
         t.columnconfigure(0, weight=1); t.rowconfigure(3, weight=1)
         ttk.Label(t, text="Run one or more trained EEG models on the live stream "
                           "(Ctrl/Shift-click to select several). MI models decide left vs right "
@@ -1207,16 +1270,22 @@ class EEGTab(ttk.Frame):
         self._build_mi_errp(self.mx_frame)
 
     def _live_mode(self):
-        """Switch the Live tab between running models and the MI + ErrP loop (stops either)."""
-        loop = self.v_live_mode.get() == "loop"
+        """Switch the Live tab between running models, the MI + ErrP loop and the same loop on
+        the STM32 (stops whichever was running)."""
+        mode = self.v_live_mode.get()
         if self.engine.mode == "live":
             self._toggle_live()
         if self._mx_armed:
             self._mx_stop("stopped")
-        self.live_models_frame.grid_remove() if loop else self.live_models_frame.grid()
-        self.mx_frame.grid() if loop else self.mx_frame.grid_remove()
-        if loop:
+        if self.stm_view.armed:
+            self.stm_view.disarm("stopped")
+        for name, w in (("models", self.live_models_frame), ("loop", self.mx_frame),
+                        ("stm", self.stm_view)):
+            w.grid() if mode == name else w.grid_remove()
+        if mode == "loop":
             self._mx_refresh()
+        elif mode == "stm":
+            self.stm_view.refresh()
 
     # ---------- MI + ErrP loop (Live tab) ----------
     def _build_mi_errp(self, f):
@@ -1314,7 +1383,7 @@ class EEGTab(ttk.Frame):
     def _mx_toggle(self):
         if self._mx_armed:
             self._mx_stop("stopped"); return
-        if self.engine.mode in ("record", "errp", "errp_live"):
+        if self.engine.mode in ("record", "errp", "errp_live", "stm"):
             messagebox.showinfo("Busy", "A recording or ErrP test is running — stop it first.")
             return
         names = {e["folder"].name: e for e in self._mx_mi_models + self._mx_errp_models}
@@ -2053,6 +2122,8 @@ class EEGTab(ttk.Frame):
             self._el_stop("stopped (left the tab)")
         if getattr(self, "_mx_armed", False) and self._nb.select() != str(self.t_live):
             self._mx_stop("stopped (left the tab)")
+        if hasattr(self, "stm_view") and self.stm_view.armed and self._nb.select() != str(self.t_live):
+            self.stm_view.disarm("stopped (left the tab)")
 
     def _tick(self):
         try:
@@ -2074,8 +2145,11 @@ class EEGTab(ttk.Frame):
                     self._el_trace_add(rest[0])
                 elif kind == "errp_scan":
                     self._el_on_scan(*rest)
+                elif kind == "stm_error":                       # the board's port failed
+                    self.stm_view.disconnect(f"link lost: {rest[0]}")
         except queue.Empty:
             pass
+        self.stm_view.tick()
         if self.engine.mode == "mi_errp":
             self._mx_tick()
         if self.engine.mode == "errp_live":             # dead electrodes make the test meaningless
@@ -2158,6 +2232,10 @@ class EEGTab(ttk.Frame):
                                    foreground="#0a7")
 
     def stop(self):
+        try:
+            self.stm_view.disconnect()
+        except Exception:
+            pass
         try:
             self.engine.stop()
         except Exception:

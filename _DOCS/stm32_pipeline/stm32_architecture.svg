@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<rect x="0" y="0" width="1920" height="1080" fill="#ffffff"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f3b4c"/></marker><marker id="arrowfb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker></defs>
+<text x="40" y="58" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="bold" fill="#111827" text-anchor="start">Hybrid EEG + EMG BCI: STM32 MI / ErrP pipeline</text>
+<text x="40" y="90" font-family="Arial, Helvetica, sans-serif" font-size="16" fill="#4b5563" text-anchor="start">The PC streams the EEG and shows the decisions; filtering, both classifiers, the EMG start / stop detector and the motor run on the STM32</text>
+<path d="M1440,36 L1486,36" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1496" y="41" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#1f2933" text-anchor="start">data and commands</text>
+<path d="M1440,60 L1486,60" fill="none" stroke="#6b7280" stroke-width="2.0" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#arrowfb)"/>
+<text x="1496" y="65" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#1f2933" text-anchor="start">what the subject sees (feedback)</text>
+<path d="M1440,84 L1486,84" fill="none" stroke="#d23c3c" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="9 6"/>
+<text x="1496" y="89" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#1f2933" text-anchor="start">electrical isolation barrier</text>
+<rect x="40" y="120" width="240" height="760" rx="14" fill="#fff5ea" stroke="#df9a55" stroke-width="1.6"/>
+<text x="160" y="150" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="bold" fill="#1f2933" text-anchor="middle">Subject</text>
+<rect x="58" y="175" width="204" height="130" rx="8" fill="#ffffff" stroke="#df9a55" stroke-width="1.6"/>
+<text x="160.0" y="206.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">EEG cap</text>
+<text x="160.0" y="231.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">Ultracortex, 8 channels</text>
+<text x="160.0" y="250.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">Fz FC5 FC6 C3</text>
+<text x="160.0" y="269.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">Cz C4 P3 P4</text>
+<text x="160.0" y="288.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">ref A1 · bias A2</text>
+<rect x="58" y="330" width="204" height="150" rx="8" fill="#ffffff" stroke="#df9a55" stroke-width="1.6"/>
+<text x="160.0" y="371.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Brain signals used</text>
+<text x="160.0" y="396.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">MI: imagined left or</text>
+<text x="160.0" y="415.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">right hand (C3 / C4)</text>
+<text x="160.0" y="434.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">ErrP: response to a</text>
+<text x="160.0" y="453.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">wrong move (Fz / Cz)</text>
+<rect x="58" y="535" width="204" height="120" rx="8" fill="#ffffff" stroke="#df9a55" stroke-width="1.6"/>
+<text x="160.0" y="580.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Feedback seen</text>
+<text x="160.0" y="605.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">cursor on the screen</text>
+<text x="160.0" y="624.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">motor pointer turning</text>
+<rect x="58" y="715" width="204" height="140" rx="8" fill="#ffffff" stroke="#df9a55" stroke-width="1.6"/>
+<text x="160.0" y="760.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Forearm EMG</text>
+<text x="160.0" y="785.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">wrist flexors, 1 channel</text>
+<text x="160.0" y="804.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">1 clench = start</text>
+<text x="160.0" y="823.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">2 clenches = stop</text>
+<rect x="330" y="175" width="240" height="130" rx="8" fill="#f3f4f6" stroke="#8d96a0" stroke-width="1.6"/>
+<text x="450.0" y="225.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">OpenBCI Cyton</text>
+<text x="450.0" y="250.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">8 ch · 250 Hz · 24-bit</text>
+<text x="450.0" y="269.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">battery powered</text>
+<path d="M450.0,305 L450.0,362" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="460.0" y="340" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#4b5563" text-anchor="start">RF 2.4 GHz (wireless)</text>
+<rect x="330" y="365" width="240" height="75" rx="8" fill="#f3f4f6" stroke="#8d96a0" stroke-width="1.6"/>
+<text x="450.0" y="397.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">USB dongle</text>
+<text x="450.0" y="422.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">BrainFlow serial</text>
+<rect x="330" y="715" width="240" height="140" rx="8" fill="#f3f4f6" stroke="#8d96a0" stroke-width="1.6"/>
+<text x="450.0" y="760.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">EMG digitiser</text>
+<text x="450.0" y="785.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">BioAmp EXG Pill + ESP32</text>
+<text x="450.0" y="804.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">500 Hz, battery powered</text>
+<text x="450.0" y="823.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">Wi-Fi via the PC, or UART</text>
+<path d="M262,240 L330,240" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M262,785 L330,785" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<line x1="598" y1="695" x2="598" y2="875" stroke="#d23c3c" stroke-width="2.6" stroke-dasharray="9 6"/>
+<text x="598" y="895" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#d23c3c" text-anchor="middle">isolation</text>
+<rect x="620" y="120" width="390" height="600" rx="14" fill="#edf3fb" stroke="#5a8bc6" stroke-width="1.6"/>
+<text x="815.0" y="150" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="bold" fill="#1f2933" text-anchor="middle">PC: biopipe GUI</text>
+<text x="815.0" y="173" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">EEG tab › Live › MI + ErrP on the STM32</text>
+<rect x="638" y="190" width="354" height="68" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="218.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Acquisition + stream clock</text>
+<text x="815.0" y="243.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">BrainFlow; PC time ↔ EEG sample index</text>
+<rect x="638" y="270" width="354" height="58" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="293.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Signal quality</text>
+<text x="815.0" y="318.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">railed / flat channels pause the loop</text>
+<rect x="638" y="340" width="354" height="68" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="368.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">EEG forwarder</text>
+<text x="815.0" y="393.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">raw µV, model electrode order, 1 frame per sample</text>
+<rect x="638" y="420" width="354" height="68" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="448.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Event timing</text>
+<text x="815.0" y="473.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">feedback onset → EEG sample index</text>
+<rect x="638" y="500" width="354" height="68" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="519.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Settings, models, fallbacks</text>
+<text x="815.0" y="544.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">SPACE start / stop when no EMG; ← → key mode</text>
+<text x="815.0" y="563.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">veto, ErrP delay; models from the Train tab</text>
+<rect x="638" y="580" width="354" height="120" rx="8" fill="#ffffff" stroke="#9dbbe0" stroke-width="1.6"/>
+<text x="815.0" y="615.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Display + log</text>
+<text x="815.0" y="640.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">cursor and target boxes, motor position</text>
+<text x="815.0" y="659.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">MI side, P(error), KEEP / VETO</text>
+<text x="815.0" y="678.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">per-cycle CSV with MCU timing</text>
+<path d="M815.0,258 L815.0,270" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M815.0,328 L815.0,340" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M570,402 L600,402 L600,224 L638,224" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1190" y="120" width="470" height="760" rx="14" fill="#edf7ef" stroke="#4e9a5e" stroke-width="1.6"/>
+<text x="1425.0" y="150" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="bold" fill="#1f2933" text-anchor="middle">STM32: Cortex-M4F with FPU</text>
+<text x="1425.0" y="173" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">NUCLEO-F446ZE  ·  STM32F407 Discovery</text>
+<rect x="1208" y="190" width="434" height="62" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1425.0" y="215.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">USB frame parser + EEG ring buffer</text>
+<text x="1425.0" y="240.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">frame and sample-index checks, last 3 s</text>
+<rect x="1208" y="272" width="211.0" height="58" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1313.5" y="295.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">MI band</text>
+<text x="1313.5" y="320.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">8–30 Hz causal IIR (double)</text>
+<rect x="1431.0" y="272" width="211.0" height="58" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1536.5" y="295.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">ErrP band</text>
+<text x="1536.5" y="320.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">1–10 Hz causal IIR (double)</text>
+<rect x="1208" y="350" width="211.0" height="180" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1313.5" y="396.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">MI decoder (float, FPU)</text>
+<text x="1313.5" y="421.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">newest 2 s window</text>
+<text x="1313.5" y="440.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">covariance 8 × 8</text>
+<text x="1313.5" y="459.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">tangent space (36)</text>
+<text x="1313.5" y="478.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">logistic regression</text>
+<text x="1313.5" y="497.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">→ left / right, p</text>
+<rect x="1431.0" y="350" width="211.0" height="180" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1536.5" y="387.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">ErrP decoder (float, FPU)</text>
+<text x="1536.5" y="412.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">−0.2 … +0.8 s epoch</text>
+<text x="1536.5" y="431.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">xDAWN + prototypes</text>
+<text x="1536.5" y="450.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">covariance 12 × 12</text>
+<text x="1536.5" y="469.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">tangent space (78)</text>
+<text x="1536.5" y="488.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">logistic regression</text>
+<text x="1536.5" y="507.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">→ P(error)</text>
+<rect x="1208" y="552" width="434" height="128" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1425.0" y="591.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Loop controller (state machine)</text>
+<text x="1425.0" y="616.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">LOCKED → SETTLE → MI → MOVE → ErrP</text>
+<text x="1425.0" y="635.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">→ KEEP or VETO → HOLD → MI → …</text>
+<text x="1425.0" y="654.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">veto: P(error) ≥ threshold, motor steps back</text>
+<rect x="1208" y="712" width="211.0" height="146" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1313.5" y="751.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">EMG clench detector</text>
+<text x="1313.5" y="776.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">envelope, on / off thresholds</text>
+<text x="1313.5" y="795.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">(calibrated in the GUI)</text>
+<text x="1313.5" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">1 clench → START</text>
+<text x="1313.5" y="833.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">2 clenches → STOP</text>
+<rect x="1431.0" y="712" width="211.0" height="146" rx="8" fill="#ffffff" stroke="#97cba3" stroke-width="1.6"/>
+<text x="1536.5" y="751.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Stepper control</text>
+<text x="1536.5" y="776.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">10 kHz tick, half-steps, ramp</text>
+<text x="1536.5" y="795.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">left → clockwise</text>
+<text x="1536.5" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">right → anticlockwise</text>
+<text x="1536.5" y="833.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">veto → step back</text>
+<path d="M1313.5,252 L1313.5,272" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1313.5,330 L1313.5,350" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1313.5,530 L1313.5,552" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1536.5,252 L1536.5,272" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1536.5,330 L1536.5,350" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1536.5,530 L1536.5,552" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1313.5,712 L1313.5,680" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1536.5,680 L1536.5,712" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M992,374 L1040,374" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round"/>
+<path d="M992,454 L1040,454" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round"/>
+<path d="M992,534 L1040,534" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round"/>
+<path d="M1040,534 L1040,221 L1208,221" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1052" y="370" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="start">raw EEG samples</text>
+<text x="1052" y="450" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="start">event sample index</text>
+<text x="1052" y="530" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="start">settings, models</text>
+<text x="1052" y="194" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#334155" text-anchor="start">USB CDC</text>
+<text x="1052" y="211" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="start">(virtual COM port)</text>
+<path d="M1208,640 L992,640" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1100.0" y="604" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">START / STOP, state</text>
+<text x="1100.0" y="621" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">MI side + p, MOVE</text>
+<text x="1100.0" y="662" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">P(error), KEEP / VETO</text>
+<text x="1100.0" y="679" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">MCU timing</text>
+<path d="M570,785 L1208,785" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="800" y="775" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">EMG samples (isolated UART; or Wi-Fi via the PC)</text>
+<rect x="1710" y="575" width="170" height="92" rx="8" fill="#f4effa" stroke="#8e72b8" stroke-width="1.6"/>
+<text x="1795.0" y="607.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">Motor supply</text>
+<text x="1795.0" y="631.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">separate, not</text>
+<text x="1795.0" y="649.0" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#334155" text-anchor="middle">body-connected</text>
+<rect x="1710" y="735" width="170" height="100" rx="8" fill="#f4effa" stroke="#8e72b8" stroke-width="1.6"/>
+<text x="1795.0" y="770.0" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">ULN2003 driver</text>
+<text x="1795.0" y="795.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">IN1–IN4 coil lines</text>
+<text x="1795.0" y="814.0" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">from 4 GPIO pins</text>
+<rect x="1710" y="880" width="170" height="80" rx="8" fill="#f4effa" stroke="#8e72b8" stroke-width="1.6"/>
+<text x="1795.0" y="914.5" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#1f2933" text-anchor="middle">28BYJ-48 stepper</text>
+<text x="1795.0" y="939.5" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#334155" text-anchor="middle">5 V, + pointer</text>
+<path d="M1795.0,667 L1795.0,735" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1795.0,835 L1795.0,880" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1642.0,785 L1710,785" fill="none" stroke="#2f3b4c" stroke-width="2.0" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M638,610 L262,610" fill="none" stroke="#6b7280" stroke-width="2.0" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#arrowfb)"/>
+<text x="450" y="600" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#6b7280" text-anchor="middle">screen</text>
+<path d="M1795.0,960 L1795.0,1010 L22,1010 L22,625 L58,625" fill="none" stroke="#6b7280" stroke-width="2.0" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#arrowfb)"/>
+<text x="900" y="1002" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#6b7280" text-anchor="middle">motor movement seen by the subject</text>
+<text x="815.0" y="745" font-family="Arial, Helvetica, sans-serif" font-size="13" font-style="italic" fill="#4b5563" text-anchor="middle">Training stays on the PC; only the trained parameters go to the STM32</text>
+</svg>

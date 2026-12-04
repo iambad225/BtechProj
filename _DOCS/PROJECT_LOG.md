@@ -245,6 +245,41 @@
   - Checked the ErrP model `Amogh_cursor_bal0.84` (trained 2026-10-28 on the cursor task): out-of-fold, only 10% of its own *correct* epochs reach P(error) ≥ 0.5, but on today's recordings with no feedback at all 42% (`amogh-mi-1`) and 61% (`amogh-mi-jaw`) of epochs every 0.5 s do — the vetoes are most likely session-to-session shift (cap placement, 5 weeks apart), not timing; a same-day ErrP calibration recording is the fix to try
   - Loop, preset, ErrP delay, `MI_ErrP` profile and the user's `config/eeg.yaml` committed and pushed to `main` with today's recordings (`amogh-mi-1`, `amogh-mi-jaw`) and models (`amogh_mi_1st_trial_bal0.64`, `amogh_jawclench_bal0.93`); the `4channel emg acquisition` submodule change and the root `eeg_config.yaml` left out
 
+## 2026-12-04 — STM32 pipeline (branch `stm32-pipeline`)
+
+- New branch `stm32-pipeline` off `main`, with Nihar's `stm32-mi-errp` (TRIAL3) merged in.
+- Plan + block diagram: `_DOCS/stm32_pipeline/` (now tracked).
+  - The diagram generator `make_architecture.py` produces the SVG, PNG and PDF for the report and PPT.
+  - The diagram shows the ULN2003 / 28BYJ-48 stepper, the float decoders and the SPACE / key fallbacks.
+- **Firmware PIPE1** in `BCI_STM32_FRESH/BCI_Pipeline/`; TRIAL3 is left as it was.
+  - The STM32 runs the whole loop: biopipe's filters (double), the MI and ErrP decoders (float, on the FPU), the controller, the EMG clench detector and the 28BYJ-48 stepper (left = clockwise).
+  - The PC forwards raw EEG and returns each move's feedback-onset sample index.
+  - Models are uploaded over USB, with an ID and CRC check.
+- **Parity on real recordings**, using the firmware compiled for the PC:
+  - ErrP (540 events, 9 cursor recordings): max |ΔP| 6e-4;
+  - MI (388 windows of `amogh-mi-1`): max |ΔP| 1e-3;
+  - decisions 100 % identical to biopipe.
+- **Filter precision:** float IIR filters gave errors of 10 % of the signal RMS at 1–10 Hz, so the filters stay in double on every build.
+- **Loop replay test** (`amogh-mi-1`, 36 cycles): MI and ErrP equal to biopipe, veto/undo correct, motor position equal to the moves kept. It also covers:
+  - missing or wrong onset, SPACE stop, lost EEG;
+  - key mode with 30 % flips;
+  - EMG start/stop over USB, UART and UDP;
+  - the stepper half-step sequence and ramp.
+- **EMG detector:**
+  - the onset count no longer resets on envelope dips between "on" and "off" (it failed on a real rippling burst);
+  - no wrist-EMG recording exists yet;
+  - the jaw clenches in `amogh-mi-jaw` raise muscle-band power by only 0–19 %, too weak for a threshold detector, so the timing was tested on real muscle bursts from the EEG recordings.
+- **GUI:** Live → **MI + ErrP on the STM32**.
+  - Board or virtual STM32, model upload, settings.
+  - Start/stop toggle: **SPACE bar** or **EMG wrist clench**. SPACE always stops.
+  - MI mode, or ← / → key mode with flips that records a labelled ErrP session for same-day retraining.
+  - Motor dial; per-cycle CSV in `biopipe/data/stm32_runs/`.
+  - Tested headless with the virtual board on a real-time replay.
+- **EMG digitiser sketch** (battery ESP32): Wi-Fi to the PC, forwarded to the board, or UART through an isolator.
+- **Installer:** `install.py` copies the firmware into a CubeMX project and adds the hooks inside USER CODE blocks.
+- **Fix in Nihar's `BCI_ErrP_USB/.../usbd_cdc_if.c`:** `USER CODE END 6` sat above the USB re-arm, so CubeMX regeneration would have stopped USB reception. Moved below the return.
+- `pyserial` added to `biopipe/requirements.txt`. It is needed for a real board and is not installed yet.
+
 ## Current state
 
 - **EEG tab subtabs:** Config · Monitor · Record · Live (run models, or the MI + ErrP loop) · ErrP Live (arrow feedback or true/false facts test)
@@ -266,6 +301,7 @@
 - Methodology PDF still describes MI as CSP-based: update it for the left / right model
 - Deferred: EMG-gated control loop; confidence threshold and smoothing for drone commands
 - Housekeeping: stale root `eeg_config.yaml` (old pipeline) left untracked
+- STM32 pipeline: CubeMX projects for the F446ZE and the F407 (README settings), bench test without electrodes, MCU decode times, wrist-EMG calibration, motion-onset delay; then merge `stm32-pipeline` into `main`
 - Before the stage 3 review: fix or defend the flagged slide claims; run the demo from `errp-live-timing` with a retrained ErrP model and a 1–45 Hz Monitor band-pass
 - Retrain the ErrP model on the cursor sessions (old-pipeline models are refused); record more cursor runs (≥ 200 trials)
 - Store per-event target / pressed / moved direction in recordings, to test the eye-movement confound directly

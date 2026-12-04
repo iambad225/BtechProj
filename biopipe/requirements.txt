@@ -12,4 +12,7 @@ setuptools<81
 brainflow>=5.10      # source: cyton  — OpenBCI Cyton over the USB dongle
 pylsl>=1.16          # source: lsl    — any Lab Streaming Layer stream
 
+# STM32 pipeline (Live → MI + ErrP on the STM32) with a real board; the virtual STM32 needs gcc instead
+pyserial>=3.5
+
 # GUI uses Tkinter, which ships with Python (on Debian/Ubuntu: apt install python3-tk)

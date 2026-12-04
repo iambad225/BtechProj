@@ -7,6 +7,12 @@ _DOCS/*
 # MI validation on public data: script, doc and results tracked; the downloaded EDFs are not
 !_DOCS/mi_validation_physionet/
 _DOCS/mi_validation_physionet/data/
+# STM32 pipeline plan + block diagram (our own docs)
+!_DOCS/stm32_pipeline/
+
+# STM32 pipeline: host builds of the firmware (rebuilt by Host/build_host.py) and test outputs
+BCI_STM32_FRESH/BCI_Pipeline/build/
+BCI_STM32_FRESH/BCI_Pipeline/Tests/results/
 
 # OpenBCI GUI application install (~510 MB of third-party binaries)
 /OpenBCI_GUI/
