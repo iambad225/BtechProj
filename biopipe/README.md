@@ -70,7 +70,10 @@ Each Config tab has a **Profile** bar (save/load named configurations under
 - **Config** — a **visual 10-20 / 10-10 head**: click a node to enable it; the mode selector
   marks a click as **Data** (type its board channel 0-7), **Ref (SRB)**, or **Bias**; plus
   source/filter/CAR/window, the alpha threshold, a **Profile** bar, and a **Load MI/ErrP preset**
-  button (the 8-ch Fz/FC5/FC6/C3/Cz/C4/P3/P4 montage). The alpha test uses occipital electrodes,
+  button: the 8-ch Fz/FC5/FC6/C3/Cz/C4/P3/P4 montage, `mi_left`/`mi_right`, a **1–30 Hz** band-pass,
+  50 Hz notch, CAR, 2000 / 500 ms — the same as the `MI_ErrP` profile. The Config band-pass only
+  filters what the Monitor shows (1–30 Hz covers both the ErrP and the mu/beta bands): the models
+  always filter their own fixed bands, MI 8–30 Hz and ErrP 1–10 Hz, as in training. The alpha test uses occipital electrodes,
   or the most **posterior** available (e.g. P3/P4) when O1/O2/Oz aren't in the montage.
   *Apply & Save* writes `config/eeg.yaml`.
 - **Monitor** — waveform with µV / Hz / seconds axes (right) + per-channel **band composition**
@@ -105,9 +108,26 @@ Each Config tab has a **Profile** bar (save/load named configurations under
 
   Saved under `data/training/`. **■ Stop recording** ends a session early (MI or ErrP): save what
   was recorded so far, discard it, or carry on; an ErrP task stops at once.
-- **Live** — run a trained MI model on the stream: P(left) / P(right) and the likelier side. An
-  older two-stage model shows both stages — *stage 1: rest / MI* and *stage 2: left / right* —
-  and decides **rest** unless stage 1 says MI, e.g. `→ mi_left  MI 72% · side 64%`.
+- **Live** — two views:
+  - **Run models**: run a trained MI model on the stream: P(left) / P(right) and the likelier
+    side. An older two-stage model shows both stages — *stage 1: rest / MI* and *stage 2: left /
+    right* — and decides **rest** unless stage 1 says MI, e.g. `→ mi_left  MI 72% · side 64%`.
+  - **MI + ErrP loop**: pick an MI model and an ErrP model, **Start loop**, then **SPACE** starts
+    and stops it (the stand-in for the EMG wrist clench). There is no cue: the subject imagines
+    the hand they want. Each cycle the cursor sits at the centre for **MI time** (default 3 s,
+    never less than the model's 2 s window; a small countdown in the corner), then the MI model
+    scores the newest window (one window, no averaging) and the cursor moves to that side. The
+    ErrP model scores the −0.2…+0.8 s epoch around that move (the same causal 1–10 Hz filter and
+    stream-clock timing as ErrP Live): P(error) ≥ **Veto at** (default 0.5) → **VETO**, the cursor
+    returns; otherwise **CORRECT**, the box turns green and the move stands. **ErrP delay**
+    (default 0 s, up to 1 s) starts that epoch later than the move; the models were trained with
+    the epoch locked to the move, so a non-zero delay shows them a window they were not trained
+    on. No verdict (bad signal or no data) also undoes the move. After **Hold** (default 1.5 s) the next cycle starts.
+    There is no injected error: errors come from the MI model itself. *Show ErrP verdict on
+    screen* hides or shows the CORRECT / VETO text; the side panel keeps a log (side, MI
+    confidence, P(error), verdict) and counts. The display uses the cursor task's boxes and
+    cursor, so the ErrP model sees the same kind of outcome it was trained on. Leaving the tab
+    stops the loop.
 - **ErrP Live** — test a trained ErrP model on live EEG. ErrP is event-locked, so this runs the
   same cursor or arrow task as Record; at each outcome the −0.2…+0.8 s epoch is cut from the
   continuously filtered stream (same causal 1–10 Hz filter and baseline as training) and

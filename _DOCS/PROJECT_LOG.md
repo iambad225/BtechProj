@@ -231,9 +231,23 @@
   - New **CAR** checkbox in the Monitor bar switches the common-average reference on the traces live; it shares Config's *Common-avg ref* setting (Apply there saves it); display only — recordings stay raw, training and Live don't use CAR
   - Checked by replaying the real MI recording through the Monitor path: CAR on → channel average 0 (traces ~0.13 µV); CAR off → ~1.17 µV, of which ~1.16 µV is common to all channels (the ear reference)
 
+- **2026-12-04 — MI + ErrP loop in the Live tab; MI + ErrP preset**
+  - Live tab now has two views: *Run models* (as before) and **MI + ErrP loop**
+  - Loop: SPACE starts / stops it (stand-in for the wrist clench); no cue — the subject imagines the hand they want; each cycle the MI model scores the newest 2 s window after **MI time** (default 3 s), the cursor moves there, and the ErrP model scores the −0.2…+0.8 s epoch around the move: P(error) ≥ threshold (default 0.5) → **VETO** (cursor returns), else **CORRECT** (move stands, box green); no verdict also undoes the move; **Hold** (1.5 s) before the next cycle
+  - No injected errors: errors come from the MI model; on-screen CORRECT / VETO can be hidden; side panel logs side, MI confidence, P(error), verdict and counts
+  - Engine mode `mi_errp`: continuous causal 8–30 Hz MI filter + the ErrP Live epoching (stream-clock timing); an older two-stage MI model runs its left / right stage
+  - **MI + ErrP preset**: new `MI_ErrP` profile, and the Config tab's *Load MI/ErrP preset* button now sets the same: montage, `mi_left`/`mi_right`, 1–30 Hz display band-pass, 50 Hz notch, CAR, 2000 / 500 ms (the models keep their own fixed 8–30 / 1–10 Hz filters)
+  - Checked the user's MI model `amogh_mi_1st_trial_bal0.64` (20 trials, 10 per hand, no dead channels): CV 0.637 ± 0.218 reproduced; trial-level label-shuffle permutation p = 0.14 (null 95th percentile 0.69); binomial chance threshold for 20 trials 0.75 — not yet above chance, needs more trials
+  - Loop tested in real time on the real MI recording replayed at 250 Hz through the engine thread: 7 cycles, pause stops cycles, hiding verdicts works, leaving the tab stops it; every live MI decision and ErrP P(error) equals the offline recomputation (max |dP| = 0)
+- **2026-12-04 — ErrP delay in the MI + ErrP loop**
+  - User reported the loop vetoes almost every move; added **ErrP delay (s)** (0–1 s, default 0) to the loop panel: the ErrP epoch (−0.2…+0.8 s, baseline before 0) is placed that long after the cursor reaches the box; the result timeout grows by the same amount
+  - Tested on the real MI recording replayed at 250 Hz: with 0.3 s the event lands 75 samples after the move, with 0 s on the move; live P(error) equals the offline epoch at the shifted index (max |dP| = 0)
+  - Checked the ErrP model `Amogh_cursor_bal0.84` (trained 2026-10-28 on the cursor task): out-of-fold, only 10% of its own *correct* epochs reach P(error) ≥ 0.5, but on today's recordings with no feedback at all 42% (`amogh-mi-1`) and 61% (`amogh-mi-jaw`) of epochs every 0.5 s do — the vetoes are most likely session-to-session shift (cap placement, 5 weeks apart), not timing; a same-day ErrP calibration recording is the fix to try
+  - Loop, preset, ErrP delay, `MI_ErrP` profile and the user's `config/eeg.yaml` committed and pushed to `main` with today's recordings (`amogh-mi-1`, `amogh-mi-jaw`) and models (`amogh_mi_1st_trial_bal0.64`, `amogh_jawclench_bal0.93`); the `4channel emg acquisition` submodule change and the root `eeg_config.yaml` left out
+
 ## Current state
 
-- **EEG tab subtabs:** Config · Monitor · Record · Live · ErrP Live (arrow feedback or true/false facts test)
+- **EEG tab subtabs:** Config · Monitor · Record · Live (run models, or the MI + ErrP loop) · ErrP Live (arrow feedback or true/false facts test)
 - **EEG models:** MI left vs right (Riemannian tangent space or CSP + pluggable classifier; rest not trained, the EMG clench replaces the gate) and ErrP (xDAWN + Riemannian tangent space + logistic regression)
 - **EMG:** multi-label classifier with Config · Monitor · Record · Live
 - **Evaluation:** trial-grouped stratified k-fold CV with a per-class report

@@ -376,6 +376,39 @@ class EEGEngine:
             self.events.put(("errp_result", label, p, dead_channels(seg, self.cfg.electrode_names)))
         self._do_scans(raw, fbuf, start, total, pre, post)
 
+    # ----- MI + ErrP loop (Live tab) -----
+    def start_mi_errp(self, mi_spec, errp_spec):
+        """MI + ErrP loop. The MI model's band is filtered continuously (as in Live) and
+        mi_decide() scores the newest window on demand; each outcome marked with
+        mark_live_event() is classified by the ErrP model exactly as in ErrP Live and posted as
+        ("errp_result", label, p_error, dead_channels). mi_spec: {model, cols, band, win}."""
+        self.start_errp_live(errp_spec)
+        fs, n = self.cfg.sample_rate, self.cfg.n_channels
+        self._mi_spec = mi_spec
+        self._mi_filt = StreamBandpass(fs, *mi_spec["band"], n)
+        self._mi_span = mi_spec["win"] + fs
+        with self._lock:
+            self._mi_fbuf = np.zeros((0, n))
+        self.mode = "mi_errp"
+
+    def _do_mi_errp(self, new, g_end):
+        if new.shape[0]:
+            y = self._mi_filt.process(new)                   # causal 8-30 Hz, as training
+            with self._lock:
+                self._mi_fbuf = np.vstack([self._mi_fbuf, y])[-self._mi_span:]
+        self._do_errp_live(new, g_end)
+
+    def mi_decide(self):
+        """Score the newest MI window: (proba, top index), or None until a full window is in.
+        One window, no averaging over earlier ones."""
+        s = self._mi_spec
+        with self._lock:
+            buf = self._mi_fbuf
+        if buf.shape[0] < s["win"]:
+            return None
+        proba = np.asarray(s["model"].predict_proba([buf[-s["win"]:][:, s["cols"]]])[0], dtype=float)
+        return proba, int(np.argmax(proba))
+
     def _do_scans(self, raw, fbuf, start, total, pre, post):
         """Facts test: classify each due sliding epoch of every open statement."""
         fs = self.cfg.sample_rate
@@ -436,6 +469,8 @@ class EEGEngine:
                 self._do_live(new)
             elif mode == "errp_live":
                 self._do_errp_live(new, g_end)
+            elif mode == "mi_errp":
+                self._do_mi_errp(new, g_end)
             elif mode == "record":
                 self._do_record(new)
             elif mode == "errp":
@@ -585,12 +620,17 @@ class EEGTab(ttk.Frame):
         self.cfg_status.grid(row=r + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
     def _load_mi_preset(self):
-        """Load the FCz/CP-free 8-ch montage for MI + ERD + ErrP and MI class labels."""
+        """MI + ErrP preset (same as the MI_ErrP profile): the 8-ch montage, MI labels, and a
+        1-30 Hz Monitor band-pass that shows both the ErrP (1-10 Hz) and mu/beta (8-30 Hz) bands.
+        The models filter their own fixed bands (MI 8-30, ErrP 1-10), whatever is set here."""
         self.montage.set_electrodes(mi_errp_montage())
         self.actions_list.delete(0, tk.END)
         for a in ["mi_left", "mi_right"]:
             self.actions_list.insert(tk.END, a)
-        self.cfg_status.config(text="Loaded montage Fz,FC5,FC6,C3,Cz,C4,P3,P4 + MI labels. Click Apply & Save.")
+        self.v_notch.set("50.0"); self.v_lo.set("1.0"); self.v_hi.set("30.0")
+        self.v_car.set(True); self.v_win.set("2000"); self.v_step.set("500")
+        self.cfg_status.config(text="Loaded MI + ErrP preset: Fz,FC5,FC6,C3,Cz,C4,P3,P4, MI labels, "
+                                    "1-30 Hz display band-pass, 2000/500 ms. Click Apply & Save.")
 
     def _add_action(self):
         a = self.v_newaction.get().strip().replace(" ", "_")
@@ -1123,7 +1163,18 @@ class EEGTab(ttk.Frame):
 
     # ---------- live (run trained models on the stream) ----------
     def _build_live(self):
-        t = self.t_live
+        top = self.t_live
+        top.columnconfigure(0, weight=1); top.rowconfigure(1, weight=1)
+        self.v_live_mode = tk.StringVar(value="models")
+        sw = ttk.Frame(top); sw.grid(row=0, column=0, sticky="w", pady=(0, 6))
+        ttk.Radiobutton(sw, text="Run models", value="models", variable=self.v_live_mode,
+                        command=self._live_mode).grid(row=0, column=0, padx=(0, 14))
+        ttk.Radiobutton(sw, text="MI + ErrP loop", value="loop", variable=self.v_live_mode,
+                        command=self._live_mode).grid(row=0, column=1)
+        t = self.live_models_frame = ttk.Frame(top)
+        t.grid(row=1, column=0, sticky="nsew")
+        self.mx_frame = ttk.Frame(top)
+        self.mx_frame.grid(row=1, column=0, sticky="nsew"); self.mx_frame.grid_remove()
         t.columnconfigure(0, weight=1); t.rowconfigure(3, weight=1)
         ttk.Label(t, text="Run one or more trained EEG models on the live stream "
                           "(Ctrl/Shift-click to select several). MI models decide left vs right "
@@ -1153,6 +1204,308 @@ class EEGTab(ttk.Frame):
         self.live_panels = []
         self._eeg_models = []
         self._refresh_models()
+        self._build_mi_errp(self.mx_frame)
+
+    def _live_mode(self):
+        """Switch the Live tab between running models and the MI + ErrP loop (stops either)."""
+        loop = self.v_live_mode.get() == "loop"
+        if self.engine.mode == "live":
+            self._toggle_live()
+        if self._mx_armed:
+            self._mx_stop("stopped")
+        self.live_models_frame.grid_remove() if loop else self.live_models_frame.grid()
+        self.mx_frame.grid() if loop else self.mx_frame.grid_remove()
+        if loop:
+            self._mx_refresh()
+
+    # ---------- MI + ErrP loop (Live tab) ----------
+    def _build_mi_errp(self, f):
+        f.columnconfigure(1, weight=1); f.rowconfigure(0, weight=1)
+        left = ttk.Frame(f); left.grid(row=0, column=0, sticky="nsw", padx=(0, 12))
+        left.rowconfigure(14, weight=1)
+        ttk.Label(left, text="Each cycle the MI model decides left or right from the newest window "
+                             "and the cursor moves there. The ErrP model then scores your brain's "
+                             "response to that move: it keeps the move, or vetoes it and the "
+                             "cursor returns. There is no cue: imagine the hand you want. SPACE "
+                             "starts and stops the loop (it stands in for the wrist clench).",
+                  foreground="#555", wraplength=330, justify="left").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ttk.Label(left, text="MI model").grid(row=1, column=0, sticky="e", padx=4)
+        self.mx_mi = ttk.Combobox(left, state="readonly", width=38)
+        self.mx_mi.grid(row=1, column=1, sticky="w")
+        ttk.Label(left, text="ErrP model").grid(row=2, column=0, sticky="e", padx=4)
+        self.mx_errp = ttk.Combobox(left, state="readonly", width=38)
+        self.mx_errp.grid(row=2, column=1, sticky="w", pady=2)
+        ttk.Button(left, text="refresh", command=self._mx_refresh).grid(
+            row=3, column=1, sticky="w", pady=(2, 6))
+        ttk.Label(left, text="MI time (s)").grid(row=4, column=0, sticky="e", padx=4)
+        self.mx_mi_s = ttk.Spinbox(left, from_=2.0, to=10.0, increment=0.5, width=6)
+        self.mx_mi_s.set(3.0); self.mx_mi_s.grid(row=4, column=1, sticky="w")
+        ttk.Label(left, text="Hold (s)").grid(row=5, column=0, sticky="e", padx=4)
+        self.mx_hold_s = ttk.Spinbox(left, from_=0.5, to=5.0, increment=0.5, width=6)
+        self.mx_hold_s.set(1.5); self.mx_hold_s.grid(row=5, column=1, sticky="w")
+        ttk.Label(left, text="Veto at P(err) ≥").grid(row=6, column=0, sticky="e", padx=4)
+        self.mx_thr = ttk.Spinbox(left, from_=0.05, to=0.95, increment=0.05, width=6)
+        self.mx_thr.set(0.50); self.mx_thr.grid(row=6, column=1, sticky="w")
+        # gap between the cursor reaching the box and the start of the ErrP window. The models
+        # were trained on windows starting at the move (0 s); a delay shifts what they see
+        ttk.Label(left, text="ErrP delay (s)").grid(row=7, column=0, sticky="e", padx=4)
+        self.mx_errp_delay = ttk.Spinbox(left, from_=0.0, to=1.0, increment=0.05, width=6)
+        self.mx_errp_delay.set(0.0); self.mx_errp_delay.grid(row=7, column=1, sticky="w")
+        self.v_mx_show = tk.BooleanVar(value=True)
+        ttk.Checkbutton(left, text="Show ErrP verdict on screen (CORRECT / VETO)",
+                        variable=self.v_mx_show).grid(row=8, column=0, columnspan=2, sticky="w",
+                                                      pady=(6, 0))
+        self.mx_btn = ttk.Button(left, text="▶ Start loop", command=self._mx_toggle)
+        self.mx_btn.grid(row=9, column=0, sticky="w", pady=8)
+        self.mx_delay = ttk.Label(left, text="", foreground="#555")
+        self.mx_delay.grid(row=9, column=1, sticky="w", padx=8)
+        self.mx_status = ttk.Label(left, text="", foreground="#555", wraplength=330)
+        self.mx_status.grid(row=10, column=0, columnspan=2, sticky="w")
+        self.mx_quality = ttk.Label(left, text="", foreground="#c0392b", wraplength=330,
+                                    font=("", 9, "bold"))
+        self.mx_quality.grid(row=11, column=0, columnspan=2, sticky="w")
+        self.mx_stats = ttk.Label(left, text="", font=("Consolas", 9), justify="left")
+        self.mx_stats.grid(row=12, column=0, columnspan=2, sticky="w", pady=(8, 4))
+        ttk.Label(left, text="Log (MI side and confidence, P(error), verdict)",
+                  foreground="#555").grid(row=13, column=0, columnspan=2, sticky="w")
+        self.mx_log = tk.Listbox(left, height=10, width=50, font=("Consolas", 9),
+                                 exportselection=False)
+        self.mx_log.grid(row=14, column=0, columnspan=2, sticky="nsew")
+        box = ttk.LabelFrame(f, text="", padding=2)
+        box.grid(row=0, column=1, sticky="nsew")
+        box.columnconfigure(0, weight=1); box.rowconfigure(0, weight=1)
+        self.mx_canvas = tk.Canvas(box, bg="#111", highlightthickness=0)
+        self.mx_canvas.grid(row=0, column=0, sticky="nsew")
+        self.mx_canvas.bind("<Configure>", lambda e: self._mx_redraw())
+        # a click on the display gives it the keyboard again (SPACE) after typing in a field
+        self.mx_canvas.bind("<Button-1>", lambda e: self.mx_canvas.focus_set())
+        self.mx_timer = tk.Label(self.mx_canvas, text="", fg="#666", bg="#111", font=("", 11), bd=0)
+        self.mx_timer.place(relx=0.985, rely=0.02, anchor="ne")
+        self._mx_armed = self._mx_running = False
+        self._mx_token = 0
+        self._mx_deadline = None             # end of the current MI period (countdown)
+        self._mx_trials, self._mx_by_label, self._mx_cur = [], {}, None
+        self._mx_view = ("center", False, None, "")
+        self._mx_mi_models, self._mx_errp_models = [], []
+        self.winfo_toplevel().bind_all("<KeyPress-space>", self._mx_space, add="+")
+
+    def _mx_refresh(self):
+        allm = models.list_models("eeg")                       # newest first
+        self._mx_mi_models = [e for e in allm if (e["meta"].paradigm or "") == "mi"]
+        self._mx_errp_models = [e for e in allm if (e["meta"].paradigm or "") == "errp"]
+        for cb, lst in ((self.mx_mi, self._mx_mi_models), (self.mx_errp, self._mx_errp_models)):
+            names = [e["folder"].name for e in lst]
+            cur = cb.get()
+            cb["values"] = names
+            cb.set(cur if cur in names else (names[0] if names else ""))
+        missing = [k for k, lst in (("MI", self._mx_mi_models), ("ErrP", self._mx_errp_models))
+                   if not lst]
+        self.mx_status.config(text=f"No {' or '.join(missing)} model yet — train one "
+                                   "(Train → EEG)." if missing else "")
+
+    @staticmethod
+    def _spin(widget, default, lo, hi):
+        try:
+            return min(hi, max(lo, float(widget.get())))
+        except (ValueError, tk.TclError):
+            return default
+
+    def _mx_toggle(self):
+        if self._mx_armed:
+            self._mx_stop("stopped"); return
+        if self.engine.mode in ("record", "errp", "errp_live"):
+            messagebox.showinfo("Busy", "A recording or ErrP test is running — stop it first.")
+            return
+        names = {e["folder"].name: e for e in self._mx_mi_models + self._mx_errp_models}
+        e_mi, e_er = names.get(self.mx_mi.get()), names.get(self.mx_errp.get())
+        if e_mi is None or e_er is None:
+            messagebox.showinfo("Models", "Pick an MI model and an ErrP model (Train → EEG)."); return
+        try:
+            mi_model, mi_meta = models.load_model(e_mi["folder"])
+            er_model, er_meta = models.load_model(e_er["folder"])
+        except Exception as ex:
+            messagebox.showerror("Model error", str(ex)); return
+        if getattr(er_model, "method", "") != ErrPModel.method:
+            messagebox.showinfo("Retrain", f"{e_er['folder'].name} uses the old ErrP pipeline; "
+                                "retrain it (Train → EEG → ErrP)."); return
+        mi_model = getattr(mi_model, "side", mi_model)        # older two-stage model: its L/R stage
+        labels = list(getattr(mi_model, "classes", mi_meta.labels))
+        cols_mi = self._model_cols(mi_meta, e_mi["folder"].name)
+        cols_er = None if cols_mi is None else self._model_cols(er_meta, e_er["folder"].name)
+        if cols_er is None:
+            return
+        fs = self.cfg.sample_rate
+        win = max(1, round(fs * (mi_meta.window_ms or self.cfg.window_ms) / 1000))
+        try:
+            self.engine.start()
+            self.engine.start_mi_errp({"model": mi_model, "cols": cols_mi, "win": win,
+                                       "band": LIVE_PARADIGMS["mi"][0]},
+                                      {"model": er_model, "cols": cols_er})
+        except Exception as ex:
+            messagebox.showerror("Source error", str(ex)); return
+        self._mx_labels, self._mx_win_s = labels, win / fs
+        self._mx_tmax = float(er_model.tmax)
+        self._mx_trials, self._mx_by_label, self._mx_cur = [], {}, None
+        self.mx_log.delete(0, tk.END); self.mx_stats.config(text=""); self.mx_quality.config(text="")
+        self._mx_armed, self._mx_running = True, False
+        self._mx_token += 1
+        self.mx_btn.config(text="■ Stop loop")
+        self.mx_mi.config(state="disabled"); self.mx_errp.config(state="disabled")
+        self.mx_status.config(text="Ready — press SPACE to start.", foreground="#0a0")
+        self._mx_draw("center", msg="SPACE = start / stop")
+        self.mx_canvas.focus_set()          # focus_set, not focus_force: never steal the keyboard
+
+    def _mx_stop(self, why):
+        self._mx_armed = self._mx_running = False
+        self._mx_token += 1; self._mx_deadline = None
+        if self.engine.mode == "mi_errp":
+            self.engine.go_idle()
+        self.mx_btn.config(text="▶ Start loop")
+        self.mx_mi.config(state="readonly"); self.mx_errp.config(state="readonly")
+        self.mx_status.config(text=why, foreground="#555"); self.mx_timer.config(text="")
+        self._mx_draw("center")
+
+    def _mx_space(self, event):
+        """SPACE starts / stops the loop while it is armed (the wrist clench's stand-in)."""
+        if not self._mx_armed:
+            return
+        try:
+            if event.widget.winfo_class() in ("TEntry", "Entry", "TSpinbox", "Spinbox",
+                                              "TCombobox", "Text"):
+                return                       # typing in a field, not a command
+        except Exception:
+            pass
+        if self._mx_running:
+            self._mx_running = False; self._mx_token += 1; self._mx_deadline = None
+            self.mx_timer.config(text="")
+            self.mx_status.config(text="Paused — press SPACE to start.", foreground="#555")
+            self._mx_draw("center", msg="paused — SPACE to start")
+        else:
+            self._mx_running = True; self._mx_token += 1
+            self._mx_cycle(self._mx_token)
+        return "break"
+
+    def _mx_cycle(self, token):
+        """One cycle: the cursor at the centre for the MI period, then the MI decision."""
+        if token != self._mx_token or not self._mx_running:
+            return
+        mi_s = max(self._mx_win_s, self._spin(self.mx_mi_s, 3.0, 2.0, 10.0))
+        self._mx_draw("center")
+        self._mx_deadline = time.perf_counter() + mi_s
+        self.mx_status.config(text=f"cycle {len(self._mx_trials) + 1}: imagine your hand…",
+                              foreground="#0a0")
+        self.after(int(mi_s * 1000), self._mx_decide, token)
+
+    def _mx_decide(self, token):
+        if token != self._mx_token or not self._mx_running:
+            return
+        try:
+            r = self.engine.mi_decide()
+        except Exception as ex:
+            self._mx_stop(f"MI model error: {ex}"); return
+        if r is None:                          # the stream hasn't filled one window yet
+            self.after(200, self._mx_decide, token); return
+        proba, top = r
+        side = "left" if "left" in self._mx_labels[top].lower() else "right"
+        self._mx_deadline = None
+        self._mx_draw(side)
+        self.mx_canvas.update_idletasks()      # paint the move now, then timestamp its onset
+        ts = time.perf_counter()
+        n = len(self._mx_trials) + 1
+        delay = self._spin(self.mx_errp_delay, 0.0, 0.0, 1.0)
+        tr = {"n": n, "label": f"mx{n}", "side": side, "p_side": float(proba[top]),
+              "p_err": None, "dead": [], "verdict": None, "token": token, "delay": delay}
+        self._mx_trials.append(tr); self._mx_by_label[tr["label"]] = tr; self._mx_cur = tr
+        # the ErrP window (-0.2 s to the model's end, baseline before 0) starts ``delay`` after the move
+        self.engine.mark_live_event(tr["label"], ts + delay)
+        self.mx_status.config(text=f"cycle {n}: MI → {side} ({proba[top] * 100:.0f}%) — "
+                                   "ErrP scoring…", foreground="#0a0")
+        # normally scored ~tmax after the move; give up if the stream stalls
+        self.after(int((self._mx_tmax + delay + 2.5) * 1000), self._mx_timeout, token, tr)
+
+    def _mx_on_result(self, label, p, dead):
+        tr = self._mx_by_label.get(label)
+        if tr is None or tr["verdict"] is not None:
+            return
+        thr = self._spin(self.mx_thr, 0.5, 0.05, 0.95)
+        tr["p_err"], tr["dead"] = p, list(dead)
+        tr["verdict"] = "none" if (p is None or dead) else ("veto" if p >= thr else "keep")
+        self._mx_settle(tr)
+
+    def _mx_timeout(self, token, tr):
+        if tr["verdict"] is None:
+            tr["verdict"] = "none"
+            self._mx_settle(tr)
+
+    def _mx_settle(self, tr):
+        """Log a verdict; if it belongs to the cycle on screen, show it and start the next one.
+        Kept = the move stands (green box); veto or no verdict = the move is undone."""
+        self._mx_log_trial(tr); self._mx_render_stats()
+        if tr is not self._mx_cur or tr["token"] != self._mx_token or not self._mx_running:
+            return
+        v = tr["verdict"]
+        text = {"keep": ("CORRECT", "#2ecc40"), "veto": ("VETO", "#e74c3c"),
+                "none": ("no verdict", "#888")}[v]
+        self._mx_draw(tr["side"] if v == "keep" else "center", executed=(v == "keep"),
+                      verdict=text if self.v_mx_show.get() else None)
+        hold = self._spin(self.mx_hold_s, 1.5, 0.5, 5.0)
+        self.after(int(hold * 1000), self._mx_cycle, tr["token"])
+
+    def _mx_log_trial(self, tr):
+        p = "  -  " if tr["p_err"] is None else f"{tr['p_err']:.2f}"
+        v = {"keep": "kept", "veto": "VETO",
+             "none": "no verdict" + (" (bad signal)" if tr["dead"] else "")}[tr["verdict"]]
+        self.mx_log.insert(tk.END, f"#{tr['n']:<3d} MI→{tr['side']:<5s} {tr['p_side'] * 100:3.0f}%"
+                                   f"   P(err) {p}   {v}")
+        self.mx_log.see(tk.END)
+
+    def _mx_render_stats(self):
+        done = [t for t in self._mx_trials if t["verdict"]]
+        if not done:
+            self.mx_stats.config(text=""); return
+        kept = [t for t in done if t["verdict"] == "keep"]
+        veto = sum(t["verdict"] == "veto" for t in done)
+        none = sum(t["verdict"] == "none" for t in done)
+        kl = sum(t["side"] == "left" for t in kept)
+        self.mx_stats.config(text=f"decisions {len(done)}   kept {len(kept)} "
+                                  f"(left {kl} · right {len(kept) - kl})\n"
+                                  f"vetoed {veto} ({veto / len(done):.0%})   no verdict {none}")
+
+    def _mx_draw(self, pos, executed=False, verdict=None, msg=""):
+        """The cursor display (same boxes and cursor as the ErrP cursor task, no target lit), an
+        executed move's box outlined green, and the verdict above it if shown."""
+        self._mx_view = (pos, executed, verdict, msg)
+        cv = self.mx_canvas
+        self._cue_cursor(None, pos, cv=cv)
+        _, w, h = self._cue_dims(cv)
+        if executed and pos in ("left", "right"):
+            cy, s = h * 0.45, h * 0.11
+            x = w * (0.22 if pos == "left" else 0.78)
+            cv.create_rectangle(x - s, cy - s, x + s, cy + s, width=4, outline="#2ecc40")
+        if verdict:
+            cv.create_text(w / 2, h * 0.18, text=verdict[0], fill=verdict[1],
+                           font=("", max(18, int(h * 0.09)), "bold"))
+        if msg:
+            cv.create_text(w / 2, h * 0.82, text=msg, fill="#777", font=("", max(10, int(h * 0.04))))
+
+    def _mx_redraw(self):
+        self._mx_draw(*self._mx_view)
+
+    def _mx_tick(self):
+        """Per-tick loop readouts: MI countdown, data delay, dead electrodes."""
+        if self._mx_deadline is not None and self._mx_running:
+            rem = self._mx_deadline - time.perf_counter()
+            self.mx_timer.config(text=f"{rem:0.0f}" if rem > 0.05 else "")
+        else:
+            self.mx_timer.config(text="")
+        with self.engine._lock:
+            q = list(self.engine.quality)
+        dead = [n for n, s in zip(self.cfg.electrode_names, q) if s in ("railed", "flat")]
+        dtxt, dwarn = self._delay_info(self.engine.latency_stats())
+        self.mx_delay.config(text=dtxt)
+        self.mx_quality.config(text=(f"No signal (railed/flat): {', '.join(dead)} — fix contact."
+                                     if dead else (dwarn or "")))
 
     def _refresh_models(self):
         self._eeg_models = models.list_models("eeg")
@@ -1698,6 +2051,8 @@ class EEGTab(ttk.Frame):
         # its tab really is no longer the selected one
         if self.engine.mode == "errp_live" and self._nb.select() != str(self.t_errp):
             self._el_stop("stopped (left the tab)")
+        if getattr(self, "_mx_armed", False) and self._nb.select() != str(self.t_live):
+            self._mx_stop("stopped (left the tab)")
 
     def _tick(self):
         try:
@@ -1711,13 +2066,18 @@ class EEGTab(ttk.Frame):
                     self._cue_deadline = None; self._cue_idle()
                     self._on_recorded(rest[0], rest[1])
                 elif kind == "errp_result":
-                    self._el_on_result(rest[0], rest[1], rest[2])
+                    if str(rest[0]).startswith("mx"):           # an MI + ErrP loop outcome
+                        self._mx_on_result(rest[0], rest[1], rest[2])
+                    else:
+                        self._el_on_result(rest[0], rest[1], rest[2])
                 elif kind == "errp_scan_p":
                     self._el_trace_add(rest[0])
                 elif kind == "errp_scan":
                     self._el_on_scan(*rest)
         except queue.Empty:
             pass
+        if self.engine.mode == "mi_errp":
+            self._mx_tick()
         if self.engine.mode == "errp_live":             # dead electrodes make the test meaningless
             with self.engine._lock:
                 q = list(self.engine.quality)

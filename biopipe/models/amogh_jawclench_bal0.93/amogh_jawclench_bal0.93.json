@@ -1,0 +1,95 @@
+{
+  "modality": "eeg",
+  "subject": "amogh",
+  "created": "2026-12-04T11:25:41",
+  "model_type": "logreg",
+  "source_files": [
+    "data\\training\\eeg_amogh-mi-jaw_20261204_112457"
+  ],
+  "channels": [
+    {
+      "channel": 0,
+      "electrode": "Fz",
+      "role": "data"
+    },
+    {
+      "channel": 1,
+      "electrode": "FC5",
+      "role": "data"
+    },
+    {
+      "channel": 2,
+      "electrode": "FC6",
+      "role": "data"
+    },
+    {
+      "channel": 3,
+      "electrode": "C3",
+      "role": "data"
+    },
+    {
+      "channel": 4,
+      "electrode": "Cz",
+      "role": "data"
+    },
+    {
+      "channel": 5,
+      "electrode": "C4",
+      "role": "data"
+    },
+    {
+      "channel": 6,
+      "electrode": "P3",
+      "role": "data"
+    },
+    {
+      "channel": 7,
+      "electrode": "P4",
+      "role": "data"
+    }
+  ],
+  "sample_rate": 250,
+  "labels": [
+    "mi_left",
+    "mi_right"
+  ],
+  "features": "riemann+logreg",
+  "window_ms": 2000,
+  "step_ms": 500,
+  "metrics": {
+    "paradigm": "mi",
+    "classes": [
+      "mi_left",
+      "mi_right"
+    ],
+    "classifier": "logreg",
+    "features": "riemann",
+    "filter": "causal",
+    "n_windows": 80,
+    "n_trials": 20,
+    "method": "single-stage",
+    "balanced_accuracy": 0.925,
+    "balanced_accuracy_std": 0.047,
+    "cv_accuracy": 0.925,
+    "macro_f1": 0.925,
+    "cv_folds": 5,
+    "per_class": {
+      "mi_left": {
+        "precision": 0.886,
+        "recall": 0.975,
+        "f1": 0.929,
+        "support": 40
+      },
+      "mi_right": {
+        "precision": 0.972,
+        "recall": 0.875,
+        "f1": 0.921,
+        "support": 40
+      }
+    },
+    "accuracy": 0.925
+  },
+  "paradigm": "mi",
+  "description": "",
+  "schema_version": 1
+}
